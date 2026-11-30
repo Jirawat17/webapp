@@ -74,6 +74,7 @@ app.use('/api/thu-vien', require('./routes/thuVien')); // Tìm ảnh — thư vi
 app.use('/api/van-hanh', require('./routes/vanHanh')); // Cấu hình cảnh báo vận hành Y6/L2 + Telegram vận hành (11/10/2026) — CHỈ superadmin
 app.use('/api/google-sheet-team', require('./routes/googleSheetTeam')); // Link Google Sheet theo Team Seller (16/11/2026)
 app.use('/api/etsy', require('./routes/etsy')); // Etsy integration: OAuth + sync + external API (30/11/2026)
+app.use('/api/external', require('./routes/externalOrders')); // External order API cho team khách hàng (01/12/2026)
 app.use('/api/bao-loi', require('./routes/baoLoi')); // Y20 Báo lỗi app (11/10/2026)
 app.use('/api/gio-truy-cap', require('./routes/gioTruyCap')); // giờ đóng truy cập theo Xưởng (23/10/2026) — thiết lập CHỈ superadmin
 app.use('/api/nhat-ky-quet', require('./routes/nhatKyQuet')); // Logs_UploadAnh — thao tác menu Quét QR (12/10/2026)

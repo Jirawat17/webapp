@@ -905,6 +905,7 @@ function renderNav(user, active) {
     // users.html) + các route API — dòng dưới chỉ ẩn menu, không phải lớp bảo vệ.
     if (user.vaiTro === 'superadmin') {
       links.push({ href: '/etsy.html', label: 'Etsy', icon: 'navSettings', key: 'etsy' });
+      links.push({ href: '/external-api.html', label: 'API ngoài', icon: 'navSettings', key: 'external-api' });
       links.push({ href: '/settings.html', label: 'Setting', icon: 'navSettings', key: 'settings' });
     }
   }

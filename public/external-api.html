@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Ngoài — Xưởng Thêu</title>
+<link rel="stylesheet" href="/css/style.css?v=112">
+<script src="/js/theme.js?v=104"></script>
+<style>
+.key-box { font-family: monospace; font-size: 0.82rem; word-break: break-all;
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm); padding: 8px 10px; }
+.code-block { background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm); padding: 12px 14px; font-family: monospace;
+  font-size: 0.82rem; white-space: pre; overflow-x: auto; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<div class="page">
+  <h2>API Ngoài — Dành cho Team Khách Hàng</h2>
+  <p style="color:var(--color-text-muted)">Cấp API key cho từng team để họ tự lên đơn và tra trạng thái. Base URL: <code id="base-url"></code></p>
+
+  <!-- API Keys -->
+  <details open id="details-keys">
+    <summary class="btn-hanh-dong phu" style="margin-bottom:var(--space-3)">Quản lý API Key</summary>
+    <div id="khoi-key-moi" style="display:none;margin-bottom:var(--space-3)">
+      <p style="font-weight:600;color:var(--color-success)">Key mới — lưu lại ngay, sẽ không hiển thị lại!</p>
+      <div class="key-box" id="gia-tri-key-moi"></div>
+      <button type="button" class="btn-hanh-dong phu" id="btn-copy-key" style="margin-top:var(--space-2)">Sao chép</button>
+    </div>
+    <div class="bang-cuon-ngang"><table id="bang-keys" class="info-table"></table></div>
+    <form id="form-them-key" class="inline-form" style="margin-top:var(--space-3)">
+      <div class="truong">
+        <label for="key-label">Tên / mô tả key (tên team)</label>
+        <input id="key-label" required placeholder="vd: Team KH ABC">
+      </div>
+      <button type="submit" class="btn-hanh-dong">Tạo API Key</button>
+    </form>
+  </details>
+
+  <!-- Hướng dẫn tích hợp -->
+  <details style="margin-top:var(--space-6)">
+    <summary class="btn-hanh-dong phu">Hướng dẫn tích hợp cho Team KH</summary>
+    <div style="margin-top:var(--space-4);display:flex;flex-direction:column;gap:var(--space-4)">
+
+      <div>
+        <p style="font-weight:600;margin:0 0 6px">1. Tạo đơn mới</p>
+        <div class="code-block" id="ex-create"></div>
+      </div>
+
+      <div>
+        <p style="font-weight:600;margin:0 0 6px">2. Tra trạng thái đơn</p>
+        <div class="code-block" id="ex-status"></div>
+      </div>
+
+      <div>
+        <p style="font-weight:600;margin:0 0 6px">Các trường khi tạo đơn</p>
+        <table class="info-table">
+          <tr><th>Trường</th><th>Bắt buộc</th><th>Mô tả</th></tr>
+          <tr><td>SO_LUONG</td><td>✓</td><td>Số lượng (số nguyên dương)</td></tr>
+          <tr><td>MA_KHACH_HANG</td><td>✓*</td><td>Mã / tên khách hàng (*cần ít nhất MA_KHACH_HANG hoặc TEN)</td></tr>
+          <tr><td>TEN</td><td>✓*</td><td>Tên người nhận</td></tr>
+          <tr><td>LOAI</td><td></td><td>Loại sản phẩm thêu</td></tr>
+          <tr><td>KICH_THUOC</td><td></td><td>Kích thước</td></tr>
+          <tr><td>MAU_SAC</td><td></td><td>Màu sắc</td></tr>
+          <tr><td>VI_TRI_1</td><td></td><td>Vị trí thêu</td></tr>
+          <tr><td>MA_DON_HANG_ORDERID</td><td></td><td>Mã đơn của hệ thống bên bạn (để đối soát)</td></tr>
+          <tr><td>GHI_CHU</td><td></td><td>Ghi chú cho xưởng</td></tr>
+          <tr><td>SDT</td><td></td><td>Số điện thoại người nhận</td></tr>
+          <tr><td>DIA_CHI_TEN_DUONG</td><td></td><td>Địa chỉ (dòng 1)</td></tr>
+          <tr><td>DIA_CHI_TEN_DUONG_2</td><td></td><td>Địa chỉ (dòng 2)</td></tr>
+          <tr><td>DIA_CHI_TEN_TP</td><td></td><td>Thành phố</td></tr>
+          <tr><td>DIA_CHI_BANG</td><td></td><td>Bang / Tỉnh</td></tr>
+          <tr><td>MA_ZIPCODE</td><td></td><td>Mã ZIP / bưu chính</td></tr>
+          <tr><td>DIA_CHI_NUOC</td><td></td><td>Quốc gia (mặc định: United States)</td></tr>
+          <tr><td>NGAY_LEN_DON</td><td></td><td>Ngày lên đơn YYYY-MM-DD (mặc định: hôm nay)</td></tr>
+        </table>
+      </div>
+
+      <div>
+        <p style="font-weight:600;margin:0 0 6px">Các trạng thái đơn (TRANG_THAI)</p>
+        <table class="info-table">
+          <tr><th>Giá trị</th><th>Ý nghĩa</th></tr>
+          <tr><td>Chưa in mã</td><td>Đơn mới, chưa xử lý</td></tr>
+          <tr><td>Đã in mã</td><td>Đã in nhãn, đang chuẩn bị</td></tr>
+          <tr><td>ĐÃ SẴN SÀNG CHẠY MÁY</td><td>Sẵn sàng sản xuất</td></tr>
+          <tr><td>Đang chạy máy</td><td>Đang thêu</td></tr>
+          <tr><td>Đã sản xuất</td><td>Thêu xong</td></tr>
+          <tr><td>ĐÃ DÁN TEM</td><td>Đã dán nhãn vận chuyển</td></tr>
+          <tr><td>DELIVERED_Đã giao đến khách</td><td>Đã giao</td></tr>
+          <tr><td>CANCELLED_Đã hủy</td><td>Đã hủy</td></tr>
+        </table>
+      </div>
+    </div>
+  </details>
+</div>
+
+<script src="/js/icons.js?v=106"></script>
+<script src="/js/api.js?v=145"></script>
+<script>
+(async () => {
+  const user = await requireLoginOrRedirect();
+  if (!user) return;
+  renderNav(user, 'external-api');
+  if (user.vaiTro !== 'superadmin') {
+    document.querySelector('.page').innerHTML = '<p>Bạn không có quyền truy cập trang này.</p>';
+    return;
+  }
+  const base = window.location.origin + '/api/external';
+  document.getElementById('base-url').textContent = base;
+  document.getElementById('ex-create').textContent =
+`curl -X POST ${base}/orders \\
+  -H "X-API-Key: YOUR_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "MA_KHACH_HANG": "Nguyen Van A",
+    "SO_LUONG": 10,
+    "LOAI": "Cap",
+    "KICH_THUOC": "One Size",
+    "MAU_SAC": "Black",
+    "VI_TRI_1": "Front",
+    "MA_DON_HANG_ORDERID": "YOUR-REF-001",
+    "GHI_CHU": "Rush order",
+    "TEN": "John Smith",
+    "DIA_CHI_TEN_DUONG": "123 Main St",
+    "DIA_CHI_TEN_TP": "Dallas",
+    "DIA_CHI_BANG": "TX",
+    "MA_ZIPCODE": "75201",
+    "DIA_CHI_NUOC": "United States"
+  }'
+
+# Response: { "ok": true, "sttKey": "EXTA1B2C3D4" }`;
+
+  document.getElementById('ex-status').textContent =
+`curl ${base}/orders/EXTA1B2C3D4 \\
+  -H "X-API-Key: YOUR_API_KEY"
+
+# Response:
+# {
+#   "sttKey": "EXTA1B2C3D4",
+#   "trangThai": "Đã sản xuất",
+#   "soLuong": 10,
+#   "tracking": "1Z999AA10123456784",
+#   "hangVanChuyen": "GKE",
+#   "trangThaiTracking": "Đang vận chuyển"
+# }`;
+
+  await taiKeys();
+})();
+
+async function taiKeys() {
+  try {
+    const list = await apiFetch('/external/api-keys');
+    const bang = document.getElementById('bang-keys');
+    if (!list.length) {
+      bang.innerHTML = '<tr><td colspan="4" style="color:var(--color-text-muted)">Chưa có API key nào</td></tr>';
+      return;
+    }
+    bang.innerHTML = `<tr><th>ID</th><th>Tên team</th><th>Dùng lần cuối</th><th></th></tr>` +
+      list.map(k => `<tr>
+        <td>${k.id}</td>
+        <td>${escapeHtml(k.label)}</td>
+        <td>${k.last_used_at ? new Date(k.last_used_at).toLocaleString('vi-VN') : '—'}</td>
+        <td>${k.active
+          ? `<button class="btn-hanh-dong phu" data-id="${k.id}" onclick="thuHoiKey(Number(this.dataset.id))">Thu hồi</button>`
+          : '<span style="color:var(--color-text-muted)">Đã thu hồi</span>'}</td>
+      </tr>`).join('');
+  } catch (err) { alert('Lỗi tải API keys: ' + err.message); }
+}
+
+async function thuHoiKey(id) {
+  if (!confirm(`Thu hồi API key #${id}? Mọi request dùng key này sẽ nhận 403.`)) return;
+  try {
+    await apiFetch('/external/api-keys/' + id, { method: 'DELETE' });
+    await taiKeys();
+  } catch (err) { alert(err.message); }
+}
+
+document.getElementById('form-them-key').onsubmit = async (e) => {
+  e.preventDefault();
+  const label = document.getElementById('key-label').value.trim();
+  try {
+    const res = await apiFetch('/external/api-keys', { method: 'POST', body: JSON.stringify({ label }) });
+    document.getElementById('gia-tri-key-moi').textContent = res.key;
+    document.getElementById('khoi-key-moi').style.display = '';
+    document.getElementById('key-label').value = '';
+    await taiKeys();
+  } catch (err) { alert(err.message); }
+};
+
+document.getElementById('btn-copy-key').onclick = async () => {
+  const val = document.getElementById('gia-tri-key-moi').textContent;
+  const btn = document.getElementById('btn-copy-key');
+  try {
+    await navigator.clipboard.writeText(val);
+    btn.textContent = 'Đã sao chép!';
+    setTimeout(() => { btn.textContent = 'Sao chép'; }, 2000);
+  } catch {
+    const r = document.createRange();
+    r.selectNode(document.getElementById('gia-tri-key-moi'));
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(r);
+    btn.textContent = 'Chọn thủ công rồi Ctrl+C';
+  }
+};
+</script>
+</body>
+</html>

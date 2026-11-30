@@ -58,7 +58,10 @@ function batDauLamMoiNen() {
 // xáo trộn dòng bất cứ lúc nào. Đơn chưa từng có dòng trong SQLite (đơn mới) nhận toàn bộ giá trị rỗng —
 // đúng hành vi cũ khi các cột này còn là ô trống trong Sheet.
 async function getAll({ docThat = false, ttlMs = TUOI_DU_MOI_MS } = {}) {
-  const { headers, rows } = docThat ? await docSheetThat() : await readTabCached(TAB, ttlMs);
+  const { headers, rows: rowsSheet } = docThat ? await docSheetThat() : await readTabCached(TAB, ttlMs);
+  // Gộp đơn từ External API vào cùng danh sách Sheet (01/12/2026)
+  const rowsNgoai = (() => { try { return require('./externalOrderDbService').layTatCaDonHangNgoai(); } catch { return []; } })();
+  const rows = [...rowsSheet, ...rowsNgoai];
   const banDoTrangThai = trangThaiDbService.layTatCa();
   const rowsGop = rows
     // Lọc bỏ dòng KHÔNG có STT_Key (bổ sung 21/09/2026, theo yêu cầu người dùng) — Don_Hang_ALL là công
