@@ -350,6 +350,10 @@ function ghiDe(sttKey, updates, tuyChon = {}) {
   const giaTri = cot.map(c => (updates[c] === undefined || updates[c] === null) ? '' : String(updates[c]));
   layPreparedGhiDe(cot).run(key, ...giaTri);
   for (const d of lichSu) cauGhiLichSuDoi.run(...d);
+  if (key.startsWith('EXT') && lichSu.some(h => h[2] === 'TRANG_THAI_XUONG')) {
+    const moiTrangThai = lichSu.find(h => h[2] === 'TRANG_THAI_XUONG')[4];
+    setImmediate(() => { try { require('./externalWebhookService').guiWebhookNeuCanDo(key, moiTrangThai); } catch {} });
+  }
 }
 
 // Ghi lúc đơn vào trạng thái mới; đơn đi LÙI (vd làm lại sau lỗi) thì xoá mốc của các trạng thái phía SAU trạng thái mới —

@@ -154,19 +154,33 @@ async function taiKeys() {
     const list = await apiFetch('/external/api-keys');
     const bang = document.getElementById('bang-keys');
     if (!list.length) {
-      bang.innerHTML = '<tr><td colspan="4" style="color:var(--color-text-muted)">Chưa có API key nào</td></tr>';
+      bang.innerHTML = '<tr><td colspan="5" style="color:var(--color-text-muted)">Chưa có API key nào</td></tr>';
       return;
     }
-    bang.innerHTML = `<tr><th>ID</th><th>Tên team</th><th>Dùng lần cuối</th><th></th></tr>` +
+    bang.innerHTML = `<tr><th>ID</th><th>Tên team</th><th>Webhook URL</th><th>Dùng lần cuối</th><th></th></tr>` +
       list.map(k => `<tr>
         <td>${k.id}</td>
         <td>${escapeHtml(k.label)}</td>
+        <td style="font-size:0.8rem;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+          ${k.webhook_url ? `<span title="${escapeHtml(k.webhook_url)}">${escapeHtml(k.webhook_url.replace(/^https?:\/\//, '').slice(0, 40))}${k.webhook_url.length > 46 ? '…' : ''}</span>` : '<span style="color:var(--color-text-muted)">—</span>'}
+          <button class="btn-hanh-dong phu" style="padding:1px 7px;font-size:0.75rem;margin-left:4px" data-id="${k.id}" data-url="${escapeHtml(k.webhook_url || '')}" onclick="datWebhook(Number(this.dataset.id), this.dataset.url)">Đặt</button>
+        </td>
         <td>${k.last_used_at ? new Date(k.last_used_at).toLocaleString('vi-VN') : '—'}</td>
         <td>${k.active
           ? `<button class="btn-hanh-dong phu" data-id="${k.id}" onclick="thuHoiKey(Number(this.dataset.id))">Thu hồi</button>`
           : '<span style="color:var(--color-text-muted)">Đã thu hồi</span>'}</td>
       </tr>`).join('');
   } catch (err) { alert('Lỗi tải API keys: ' + err.message); }
+}
+
+async function datWebhook(id, urlHienTai) {
+  const url = prompt('Webhook URL cho key #' + id + ' (để trống để xoá):', urlHienTai || '');
+  if (url === null) return;
+  if (url && !/^https?:\/\/.+/.test(url)) { alert('URL phải bắt đầu bằng http:// hoặc https://'); return; }
+  try {
+    await apiFetch('/external/api-keys/' + id + '/webhook', { method: 'PUT', body: JSON.stringify({ url }) });
+    await taiKeys();
+  } catch (err) { alert(err.message); }
 }
 
 async function thuHoiKey(id) {

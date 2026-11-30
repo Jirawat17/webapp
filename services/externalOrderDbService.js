@@ -40,6 +40,7 @@ function db() {
       created_at TEXT NOT NULL
     );
   `);
+  try { _db.exec(`ALTER TABLE external_api_keys ADD COLUMN webhook_url TEXT`); } catch {}
   return _db;
 }
 
@@ -63,7 +64,19 @@ function kiemTraApiKey(plain) {
 }
 
 function layApiKeys() {
-  return db().prepare('SELECT id, label, active, created_at, last_used_at FROM external_api_keys ORDER BY id DESC').all();
+  return db().prepare('SELECT id, label, active, created_at, last_used_at, webhook_url FROM external_api_keys ORDER BY id DESC').all();
+}
+
+function datWebhookUrl(id, url) {
+  const { changes } = db().prepare('UPDATE external_api_keys SET webhook_url = ? WHERE id = ? AND active = 1').run(url || null, id);
+  return changes > 0;
+}
+
+function layWebhookUrlCuaDon(sttKey) {
+  const row = db().prepare(
+    'SELECT k.webhook_url FROM don_hang_ngoai d JOIN external_api_keys k ON k.id = d.api_key_id WHERE d.stt_key = ?'
+  ).get(sttKey);
+  return row ? row.webhook_url : null;
 }
 
 function xoaApiKey(id) {
@@ -124,4 +137,4 @@ function layTatCaDonHangNgoai() {
   }));
 }
 
-module.exports = { taoApiKey, kiemTraApiKey, layApiKeys, xoaApiKey, taoOrder, layOrder, layTatCaDonHangNgoai };
+module.exports = { taoApiKey, kiemTraApiKey, layApiKeys, xoaApiKey, datWebhookUrl, layWebhookUrlCuaDon, taoOrder, layOrder, layTatCaDonHangNgoai };

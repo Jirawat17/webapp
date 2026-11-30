@@ -144,7 +144,7 @@ function ghiLuotApi(req, res, next) {
     if (ma < 500 && req.method === 'GET' && DUONG_DAN_ANH.some(p => duongDan.startsWith(p))) return;
     const u = req.session && req.session.user;
     if (ma === 401 && !u && !duongDan.startsWith('/api/auth')) return;
-    const ai = u ? `${u.ten} (${u.vaiTro})` : 'chưa đăng nhập';
+    const ai = u ? `${u.ten} (${u.vaiTro})` : req.apiKey ? `${req.apiKey.label} (api_external)` : 'chưa đăng nhập';
     const thamSo = Object.keys(req.query || {});
     const lyDo = res.locals.loiApi ? ` · ${motDong(res.locals.loiApi)}` : '';
     const dong = `[API] ${xong ? ma : '---'} ${req.method} ${duongDan.slice(0, 200)}${thamSo.length ? '?' + thamSo.map(k => k + '=…').join('&') : ''}`

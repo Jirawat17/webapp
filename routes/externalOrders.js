@@ -18,6 +18,22 @@ function requireApiKey() {
   };
 }
 
+// ─── Rate limiting: 60 req/phút mỗi API key (sliding window in-memory) ─────
+// ponytail: global Map, đủ cho số lượng API key nhỏ (<100) trên 1 process
+const _hits = new Map();
+const RL_MAX = 60, RL_WIN = 60_000;
+function requireRateLimit() {
+  return (req, res, next) => {
+    const id = req.apiKey.id;
+    const now = Date.now();
+    const arr = (_hits.get(id) || []).filter(t => now - t < RL_WIN);
+    if (arr.length >= RL_MAX) return res.status(429).json({ error: 'Rate limit: tối đa 60 request/phút mỗi API key' });
+    arr.push(now);
+    _hits.set(id, arr);
+    next();
+  };
+}
+
 // ─── Superadmin: quản lý API keys ─────────────────────────────────────────
 
 router.get('/api-keys', requireExactRole('superadmin'), (req, res) => {
@@ -38,9 +54,18 @@ router.delete('/api-keys/:id', requireExactRole('superadmin'), (req, res) => {
   res.json({ ok: true });
 });
 
+router.put('/api-keys/:id/webhook', requireExactRole('superadmin'), (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID không hợp lệ' });
+  const url = req.body.url ? String(req.body.url).trim() : '';
+  if (url && !/^https?:\/\/.+/.test(url)) return res.status(400).json({ error: 'URL phải bắt đầu bằng http:// hoặc https://' });
+  if (!externalDb.datWebhookUrl(id, url)) return res.status(404).json({ error: 'Không tìm thấy API key' });
+  res.json({ ok: true });
+});
+
 // ─── External: tạo đơn & tra cứu ──────────────────────────────────────────
 
-router.post('/orders', requireApiKey(), async (req, res) => {
+router.post('/orders', requireApiKey(), requireRateLimit(), async (req, res) => {
   const b = req.body;
   if (!b.SO_LUONG || isNaN(Number(b.SO_LUONG)) || Number(b.SO_LUONG) <= 0 || !Number.isInteger(Number(b.SO_LUONG)))
     return res.status(400).json({ error: 'SO_LUONG bắt buộc và phải là số nguyên dương' });
@@ -65,7 +90,7 @@ router.post('/orders', requireApiKey(), async (req, res) => {
   res.status(201).json({ ok: true, sttKey });
 });
 
-router.get('/orders/:sttKey', requireApiKey(), async (req, res) => {
+router.get('/orders/:sttKey', requireApiKey(), requireRateLimit(), async (req, res) => {
   const { sttKey } = req.params;
   // Tra trong đơn ngoài trước (không cần đọc lại Sheet)
   const local = externalDb.layOrder(sttKey);
