@@ -1,0 +1,1013 @@
+<title>Etsy Integration API</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap">
+
+<style>
+/* ── Tokens ─────────────────────────────────────────────────────── */
+:root {
+  --bg:       #f4f6f9;
+  --surface:  #ffffff;
+  --fg:       #0f172a;
+  --muted:    #64748b;
+  --subtle:   #94a3b8;
+  --accent:   #1d4ed8;
+  --border:   #e2e8f0;
+  --code-bg:  #1e2638;
+  --code-fg:  #cdd6f4;
+  --get:      #059669; --get-bg:  #ecfdf5;
+  --post:     #1d4ed8; --post-bg: #eff6ff;
+  --del:      #dc2626; --del-bg:  #fef2f2;
+  --warn-fg:  #92400e; --warn-bg: #fffbeb; --warn-bd: #d97706;
+  --info-bg:  #eff6ff; --info-bd: #1d4ed8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:      #0a0e1a;
+    --surface: #111827;
+    --fg:      #e2e8f0;
+    --muted:   #94a3b8;
+    --subtle:  #475569;
+    --accent:  #60a5fa;
+    --border:  #1e293b;
+    --code-bg: #0d1117;
+    --code-fg: #cdd6f4;
+    --get:     #34d399; --get-bg:  #022c22;
+    --post:    #60a5fa; --post-bg: #172554;
+    --del:     #f87171; --del-bg:  #2d0a0a;
+    --warn-fg: #fbbf24; --warn-bg: #1c1407; --warn-bd: #d97706;
+    --info-bg: #172554; --info-bd: #60a5fa;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg:      #0a0e1a;
+  --surface: #111827;
+  --fg:      #e2e8f0;
+  --muted:   #94a3b8;
+  --subtle:  #475569;
+  --accent:  #60a5fa;
+  --border:  #1e293b;
+  --code-bg: #0d1117;
+  --code-fg: #cdd6f4;
+  --get:     #34d399; --get-bg:  #022c22;
+  --post:    #60a5fa; --post-bg: #172554;
+  --del:     #f87171; --del-bg:  #2d0a0a;
+  --warn-fg: #fbbf24; --warn-bg: #1c1407; --warn-bd: #d97706;
+  --info-bg: #172554; --info-bd: #60a5fa;
+  color-scheme: dark;
+}
+
+/* ── Reset ──────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.65;
+  padding-left: max(0px, env(safe-area-inset-left,0px));
+  padding-right: max(0px, env(safe-area-inset-right,0px));
+}
+
+/* ── Layout ─────────────────────────────────────────────────────── */
+.layout { display: flex; min-height: 100vh; }
+
+.sidebar {
+  width: 232px;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-bottom: 32px;
+}
+
+.sidebar-brand {
+  padding: 20px 18px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.sidebar-brand h1 {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0 0 2px;
+  color: var(--fg);
+  letter-spacing: -0.01em;
+}
+.sidebar-brand .version {
+  font-size: 11px;
+  color: var(--subtle);
+  letter-spacing: 0.04em;
+}
+
+.nav-group { padding: 16px 10px 4px; }
+.nav-group-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--subtle);
+  padding: 0 8px;
+  margin-bottom: 2px;
+}
+.nav-link {
+  display: block;
+  padding: 5px 8px;
+  border-radius: 6px;
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  transition: color 0.1s, background 0.1s;
+  line-height: 1.4;
+}
+.nav-link:hover { background: var(--bg); color: var(--fg); }
+
+main {
+  flex: 1;
+  min-width: 0;
+  padding-block: 40px 100px;
+  padding-left: max(32px, env(safe-area-inset-left,0px));
+  padding-right: max(32px, env(safe-area-inset-right,0px));
+  max-width: 820px;
+}
+
+/* ── Typography ─────────────────────────────────────────────────── */
+.section { margin-bottom: 60px; }
+
+h2 {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  margin: 0 0 20px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--fg);
+  text-wrap: balance;
+  letter-spacing: -0.02em;
+}
+
+h3 {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  margin: 32px 0 10px;
+  color: var(--fg);
+  text-wrap: balance;
+}
+
+p { margin: 0 0 12px; }
+
+/* ── Code ────────────────────────────────────────────────────────── */
+pre {
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: 8px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-size: 12px;
+  line-height: 1.65;
+  margin: 10px 0 16px;
+  font-family: 'Fira Code', 'Cascadia Code', 'JetBrains Mono', ui-monospace, monospace;
+}
+code {
+  font-family: 'Fira Code', 'Cascadia Code', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+pre code { background: none; color: inherit; padding: 0; border-radius: 0; }
+
+/* ── Endpoint ───────────────────────────────────────────────────── */
+.endpoint {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 24px;
+  overflow: hidden;
+}
+.ep-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.method {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  padding: 3px 8px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.GET    { background: var(--get-bg);  color: var(--get);  }
+.POST   { background: var(--post-bg); color: var(--post); }
+.DELETE { background: var(--del-bg);  color: var(--del);  }
+.ep-path {
+  font-family: 'Fira Code', monospace;
+  font-size: 13px;
+  font-weight: 500;
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+}
+.auth-tag {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.ep-body { padding: 14px 16px; }
+.ep-desc { font-size: 13px; margin-bottom: 14px; }
+
+/* ── Tables ─────────────────────────────────────────────────────── */
+.tbl-wrap { overflow-x: auto; margin-bottom: 14px; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+th {
+  text-align: left;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  white-space: nowrap;
+}
+td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+tr:last-child td { border-bottom: none; }
+.tname { font-family: monospace; color: var(--accent); font-size: 12px; white-space: nowrap; }
+.ttype { color: var(--muted); font-size: 11px; }
+.treq  { color: var(--del);  font-size: 10px; font-weight: 700; }
+.topt  { color: var(--subtle); font-size: 10px; }
+.full-table { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+
+/* ── Notes ──────────────────────────────────────────────────────── */
+.note {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  margin-bottom: 16px;
+  border-left: 3px solid;
+}
+.note-warn { background: var(--warn-bg); border-color: var(--warn-bd); color: var(--warn-fg); }
+.note-info { background: var(--info-bg); border-color: var(--info-bd); color: var(--fg); }
+.note-icon { flex-shrink: 0; }
+
+/* ── Steps ──────────────────────────────────────────────────────── */
+.steps { counter-reset: stp; list-style: none; padding: 0; margin: 0 0 24px; }
+.steps li {
+  counter-increment: stp;
+  display: flex;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.steps li::before {
+  content: counter(stp);
+  flex-shrink: 0;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 3px;
+}
+.steps li .step-content strong { display: block; font-size: 13.5px; margin-bottom: 3px; }
+.steps li .step-content p { margin: 0; font-size: 13px; color: var(--muted); }
+
+/* ── Badges ─────────────────────────────────────────────────────── */
+.event-badge {
+  display: inline-block;
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  padding: 2px 8px;
+  border-radius: 4px;
+  margin: 2px 4px 2px 0;
+}
+
+/* ── Responsive ─────────────────────────────────────────────────── */
+@media (max-width: 720px) {
+  .sidebar { display: none; }
+  main {
+    padding-left: max(16px, env(safe-area-inset-left,0px));
+    padding-right: max(16px, env(safe-area-inset-right,0px));
+  }
+}
+</style>
+
+<div class="layout">
+
+<!-- ═══════════ SIDEBAR ═══════════ -->
+<nav class="sidebar">
+  <div class="sidebar-brand">
+    <h1>Etsy Integration API</h1>
+    <div class="version">v1 · REST · JSON</div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-label">Bắt đầu</div>
+    <a class="nav-link" href="#intro">Giới thiệu</a>
+    <a class="nav-link" href="#etsy-app">Tạo Etsy Developer App</a>
+    <a class="nav-link" href="#env">Biến môi trường</a>
+    <a class="nav-link" href="#oauth">Kết nối OAuth</a>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-label">API Nội bộ</div>
+    <a class="nav-link" href="#admin-status">Trạng thái</a>
+    <a class="nav-link" href="#admin-sync">Đồng bộ thủ công</a>
+    <a class="nav-link" href="#admin-apikeys">Quản lý API Key</a>
+    <a class="nav-link" href="#admin-webhooks">Quản lý Webhook</a>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-label">API Ngoài</div>
+    <a class="nav-link" href="#ext-auth">Xác thực</a>
+    <a class="nav-link" href="#ext-orders">Đơn hàng</a>
+    <a class="nav-link" href="#ext-catalog">Catalog sản phẩm</a>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-label">Webhooks</div>
+    <a class="nav-link" href="#webhook-payload">Payload & sự kiện</a>
+    <a class="nav-link" href="#webhook-hmac">Xác minh HMAC</a>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-label">Tham chiếu</div>
+    <a class="nav-link" href="#errors">Mã lỗi</a>
+  </div>
+</nav>
+
+<!-- ═══════════ MAIN ═══════════ -->
+<main>
+
+<!-- ── Intro ───────────────────────────────────────────────── -->
+<section class="section" id="intro">
+  <h2>Giới thiệu</h2>
+  <p>API này cho phép đọc đơn hàng và catalog sản phẩm từ Etsy, đẩy dữ liệu đơn hàng ra ngoài qua webhook, và cấp quyền truy cập cho hệ thống bên ngoài (n8n, Make, v.v.) qua API Key.</p>
+
+  <div class="full-table">
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Thông tin</th><th>Giá trị</th></tr></thead>
+        <tbody>
+          <tr><td>Base URL</td><td><code>https://product.martin17pingcross.space/api/etsy</code></td></tr>
+          <tr><td>Format dữ liệu</td><td><code>application/json</code></td></tr>
+          <tr><td>Đồng bộ đơn hàng</td><td>Tự động mỗi 5 phút</td></tr>
+          <tr><td>Đồng bộ catalog</td><td>Tự động mỗi 24 giờ</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</section>
+
+<!-- ── Etsy Developer App ──────────────────────────────────── -->
+<section class="section" id="etsy-app">
+  <h2>Tạo Etsy Developer App</h2>
+  <p>Cần có một Etsy Developer App để lấy Client ID (Keystring) và cấu hình callback URL.</p>
+
+  <ol class="steps">
+    <li>
+      <div class="step-content">
+        <strong>Truy cập Etsy Developer Portal</strong>
+        <p>Mở <code>etsy.com/developers</code> và đăng nhập bằng tài khoản Etsy của shop.</p>
+      </div>
+    </li>
+    <li>
+      <div class="step-content">
+        <strong>Tạo app mới</strong>
+        <p>Chọn <strong>Create a New App</strong>. Điền tên app, mô tả. Ở mục <em>Application Purpose</em> chọn <em>For Personal Use</em> nếu chỉ dùng cho shop của bạn.</p>
+      </div>
+    </li>
+    <li>
+      <div class="step-content">
+        <strong>Lấy Keystring</strong>
+        <p>Sau khi tạo xong, vào trang chi tiết app. Giá trị <strong>Keystring</strong> chính là <em>Client ID</em> dùng cho OAuth PKCE — không phải <em>Shared Secret</em>. Sao chép Keystring vào <code>ETSY_KEYSTRING</code> trong <code>.env</code>.</p>
+      </div>
+    </li>
+    <li>
+      <div class="step-content">
+        <strong>Thêm Callback URL</strong>
+        <p>Trong mục <strong>Callback URLs</strong> của app, thêm đúng URL sau:</p>
+        <pre>https://product.martin17pingcross.space/api/etsy/auth/callback</pre>
+        <p>URL này phải khớp hoàn toàn với giá trị <code>APP_URL</code> trong <code>.env</code>.</p>
+      </div>
+    </li>
+    <li>
+      <div class="step-content">
+        <strong>Yêu cầu Scopes cần thiết</strong>
+        <p>App cần 3 scopes: <code>transactions_r</code> (đọc đơn hàng), <code>listings_r</code> (đọc sản phẩm), <code>shops_r</code> (đọc thông tin shop). Etsy tự động grant các scope này khi bạn auth.</p>
+      </div>
+    </li>
+  </ol>
+
+  <div class="note note-warn">
+    <span class="note-icon">⚠</span>
+    <span>Etsy Developer Apps mặc định chỉ có thể kết nối với chính tài khoản tạo ra nó (personal use). Nếu cần kết nối shop khác, app phải qua quá trình review của Etsy.</span>
+  </div>
+
+  <div class="note note-info">
+    <span class="note-icon">ℹ</span>
+    <span>Flow này dùng <strong>OAuth 2.0 với PKCE (S256)</strong> — không cần lưu <em>Shared Secret</em> ở đâu cả. Chỉ cần Keystring.</span>
+  </div>
+</section>
+
+<!-- ── Env vars ────────────────────────────────────────────── -->
+<section class="section" id="env">
+  <h2>Biến môi trường</h2>
+  <p>Thêm các dòng sau vào file <code>.env</code> của server:</p>
+
+  <div class="full-table">
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Biến</th><th>Bắt buộc</th><th>Mô tả</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><span class="tname">ETSY_KEYSTRING</span></td>
+            <td><span class="treq">BẮT BUỘC</span></td>
+            <td>Client ID lấy từ Etsy Developer App (mục Keystring)</td>
+          </tr>
+          <tr>
+            <td><span class="tname">APP_URL</span></td>
+            <td><span class="treq">BẮT BUỘC</span></td>
+            <td>URL đầy đủ của app, không có dấu <code>/</code> cuối. Dùng để tạo callback URL tự động.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <p>Ví dụ trong <code>.env</code>:</p>
+  <pre>ETSY_KEYSTRING=abc123xyz456keystring
+APP_URL=https://product.martin17pingcross.space
+</pre>
+</section>
+
+<!-- ── OAuth ──────────────────────────────────────────────── -->
+<section class="section" id="oauth">
+  <h2>Kết nối OAuth</h2>
+  <p>Quy trình kết nối thực hiện một lần duy nhất bởi superadmin. Token được lưu vào DB và tự động làm mới khi hết hạn — không cần làm lại trừ khi token bị thu hồi.</p>
+
+  <h3>Quy trình</h3>
+  <ol class="steps">
+    <li>
+      <div class="step-content">
+        <strong>Bắt đầu OAuth</strong>
+        <p>Đăng nhập superadmin rồi mở URL sau trong trình duyệt:</p>
+        <pre>GET /api/etsy/auth/start</pre>
+        <p>Server tạo PKCE <em>code_verifier</em> + <em>code_challenge</em>, lưu state vào DB, rồi redirect đến trang đăng nhập Etsy.</p>
+      </div>
+    </li>
+    <li>
+      <div class="step-content">
+        <strong>Đồng ý cấp quyền trên Etsy</strong>
+        <p>Etsy hiển thị trang xác nhận quyền <em>transactions_r · listings_r · shops_r</em>. Bấm <strong>Allow Access</strong>.</p>
+      </div>
+    </li>
+    <li>
+      <div class="step-content">
+        <strong>Callback tự động</strong>
+        <p>Etsy redirect về <code>/api/etsy/auth/callback</code>. Server đổi code lấy token, lưu shop_id vào DB, và khởi động sync job tự động. Trang hiển thị thông báo thành công kèm Shop ID.</p>
+      </div>
+    </li>
+  </ol>
+
+  <div class="note note-warn">
+    <span class="note-icon">⚠</span>
+    <span>Nếu trang callback hiển thị cảnh báo đỏ <em>"Không lấy được Shop ID"</em>, hãy kiểm tra lại Keystring trong <code>.env</code> và đảm bảo scope <code>shops_r</code> đã được cấp. Sync job sẽ không hoạt động nếu thiếu Shop ID.</span>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════
+     API NỘI BỘ
+     ══════════════════════════════════════════════════════════ -->
+<section class="section" id="admin-status">
+  <h2>API Nội bộ — Trạng thái</h2>
+  <p>Các endpoint nội bộ yêu cầu session đăng nhập với role <strong>superadmin</strong>. Truy cập từ trình duyệt sau khi đăng nhập vào hệ thống.</p>
+
+  <div class="endpoint">
+    <div class="ep-head">
+      <span class="method GET">GET</span>
+      <span class="ep-path">/api/etsy/status</span>
+      <span class="auth-tag">superadmin</span>
+    </div>
+    <div class="ep-body">
+      <p class="ep-desc">Trả về trạng thái kết nối Etsy và thống kê tổng quan.</p>
+      <h3 style="margin-top:0">Response</h3>
+      <pre>{
+  "authorized": true,
+  "shop_id": "12345678",
+  "token_expires_at": 1733000000,
+  "order_count": 142,
+  "listing_count": 38,
+  "webhook_count": 2,
+  "api_key_count": 3
+}</pre>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Trường</th><th>Kiểu</th><th>Mô tả</th></tr></thead>
+          <tbody>
+            <tr><td><span class="tname">authorized</span></td><td><span class="ttype">boolean</span></td><td>Đã kết nối Etsy chưa</td></tr>
+            <tr><td><span class="tname">shop_id</span></td><td><span class="ttype">string | null</span></td><td>Etsy Shop ID, null nếu chưa auth</td></tr>
+            <tr><td><span class="tname">token_expires_at</span></td><td><span class="ttype">number | null</span></td><td>Unix timestamp hết hạn access token</td></tr>
+            <tr><td><span class="tname">order_count</span></td><td><span class="ttype">number</span></td><td>Tổng đơn hàng đã sync</td></tr>
+            <tr><td><span class="tname">listing_count</span></td><td><span class="ttype">number</span></td><td>Số sản phẩm active trong catalog</td></tr>
+            <tr><td><span class="tname">webhook_count</span></td><td><span class="ttype">number</span></td><td>Số webhook đang active</td></tr>
+            <tr><td><span class="tname">api_key_count</span></td><td><span class="ttype">number</span></td><td>Số API key đang active</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Admin Sync ─────────────────────────────────────────── -->
+<section class="section" id="admin-sync">
+  <h2>API Nội bộ — Đồng bộ thủ công</h2>
+
+  <div class="endpoint">
+    <div class="ep-head">
+      <span class="method POST">POST</span>
+      <span class="ep-path">/api/etsy/sync-now</span>
+      <span class="auth-tag">superadmin</span>
+    </div>
+    <div class="ep-body">
+      <p class="ep-desc">Kích hoạt đồng bộ đơn hàng và catalog ngay lập tức, chạy nền — không block response. Nếu đang có sync khác chạy, lệnh mới bị bỏ qua.</p>
+      <h3 style="margin-top:0">Response</h3>
+      <pre>{ "ok": true, "message": "Đang đồng bộ nền" }</pre>
+    </div>
+  </div>
+</section>
+
+<!-- ── Admin API Keys ──────────────────────────────────────── -->
+<section class="section" id="admin-apikeys">
+  <h2>API Nội bộ — Quản lý API Key</h2>
+  <p>API Key dùng để cấp quyền truy cập cho hệ thống bên ngoài (n8n, Make, v.v.). Key chỉ hiển thị một lần duy nhất khi tạo — không lấy lại được sau đó.</p>
+
+  <div class="note note-info">
+    <span class="note-icon">ℹ</span>
+    <span>Có hai mức quyền: <code>read</code> (chỉ đọc dữ liệu) và <code>write</code> (đọc + đẩy đơn hàng vào hệ thống). Cấp <code>write</code> cho các hệ thống cần đẩy dữ liệu về, giữ <code>read</code> cho các hệ thống chỉ cần lấy dữ liệu.</span>
+  </div>
+
+  <div class="endpoint">
+    <div class="ep-head">
+      <span class="method GET">GET</span>
+      <span class="ep-path">/api/etsy/api-keys</span>
+      <span class="auth-tag">superadmin</span>
+    </div>
+    <div class="ep-body">
+      <p class="ep-desc">Liệt kê tất cả API key (không trả về key gốc — chỉ metadata).</p>
+      <pre>[
+  {
+    "id": 1,
+    "label": "n8n webhook",
+    "permissions": "read",
+    "active": 1,
+    "created_at": 1732800000,
+    "last_used_at": 1732900000
+  }
+]</pre>
+    </div>
+  </div>
+
+  <div class="endpoint">
+    <div class="ep-head">
+      <span class="method POST">POST</span>
+      <span class="ep-path">/api/etsy/api-keys</span>
+      <span class="auth-tag">superadmin</span>
+    </div>
+    <div class="ep-body">
+      <p class="ep-desc">Tạo API key mới. Key chỉ trả về một lần trong response này — lưu lại ngay.</p>
+      <h3 style="margin-top:0">Request body</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Tham số</th><th>Kiểu</th><th></th><th>Mô tả</th></tr></thead>
+          <tbody>
+            <tr><td><span class="tname">label</span></td><td><span class="ttype">string</span></td><td><span class="treq">BẮT BUỘC</span></td><td>Tên nhận diện key (ví dụ: "n8n prod")</td></tr>
+            <tr><td><span class="tname">permissions</span></td><td><span class="ttype">string</span></td><td><span class="topt">tùy chọn</span></td><td><code>read</code> hoặc <code>write</code>. Mặc định: <code>read</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <pre>POST /api/etsy/api-keys
+Content-Type: application/json
+
+{ "label": "n8n webhook", "permissions": "read" }</pre>
+      <h3>Response</h3>
+      <pre>{
+  "key": "a3f8b2c1d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1",
+  "warning": "Lưu key này ngay — sẽ không hiển thị lại!"
+}</pre>
+    </div>
+  </div>
+
+  <div class="endpoint">
+    <div class="ep-head">
+      <span class="method DELETE">DELETE</span>
+      <span class="ep-path">/api/etsy/api-keys/:id</span>
+      <span class="auth-tag">superadmin</span>
+    </div>
+    <div class="ep-body">
+      <p class="ep-desc">Thu hồi API key theo ID. Key bị vô hiệu hóa (không xóa khỏi DB) — mọi request dùng key này sẽ nhận 403.</p>
+      <pre>DELETE /api/etsy/api-keys/1</pre>
+      <pre>{ "ok": true }</pre>
+    </div>
+  </div>
+</section>
+
+<!-- ── Admin Webhooks ──────────────────────────────────────── -->
+<section class="section" id="admin-webhooks">
+  <h2>API Nội bộ — Quản lý Webhook</h2>
+  <p>Webhook gửi dữ liệu đơn hàng mới ra hệ thống ngoài theo thời gian thực (tức là ngay sau mỗi lần sync 5 phút).</p>
+
+  <div class="endpoint">
+    <div class="ep-head">
+      <span class="method GET">GET</span>
+      <span class="ep-path">/api/etsy/webhooks</span>
+      <span class="auth-tag">superadmin</span>
+    </div>
+    <div class="ep-body">
+      <p class="ep-desc">Liệt kê tất cả webhook endpoint đã đăng ký.</p>
+      <pre>[
+  {
+    "id": 1,
+    "url": "https://hooks.example.com/etsy-orders",
+    "events": "order.created,order.status_changed",
+    "active": 1,
+    "created_at": 1732800000
+  }
+]</pre>
+    </div>
+  </div>
+
+  <div class="endpoint">
+    <div class="ep-head">
+      <span class="method POST">POST</span>
+      <span class="ep-path">/api/etsy/webhooks</span>
+      <span class="auth-tag">superadmin</span>
+    </div>
+    <div class="ep-body">
+      <p class="ep-desc">Đăng ký webhook endpoint mới. URL phải dùng HTTPS và không được trỏ vào mạng nội bộ.</p>
+      <h3 style="margin-top:0">Request body</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Tham số</th><th>Kiểu</th><th></th><th>Mô tả</th></tr></thead>
+          <tbody>
+            <tr><td><span class="tname">url</span></td><td><span class="ttype">string</span></td><td><span class="treq">BẮT BUỘC</span></td><td>URL nhận webhook, phải dùng HTTPS</td></tr>
+            <tr><td><span class="tname">secret</span></td><td><span class="ttype">string</span></td><td><span class="topt">tùy chọn</span></td><td>Chuỗi bí mật để ký HMAC-SHA256. Để trống nếu không cần xác minh.</td></tr>
+            <tr><td><span class="tname">events</span></td><td><span class="ttype">string</span></td><td><span class="topt">tùy chọn</span></td><td>Danh sách sự kiện phân cách bởi dấu phẩy. Mặc định: <code>order.created,order.status_changed</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <pre>POST /api/etsy/webhooks
+Content-Type: application/json
+
+{
+  "url": "https://hooks.example.com/etsy-orders",
+  "secret": "my-webhook-secret-32chars-min",
+  "events": "order.created"
+}</pre>
+      <pre>{ "ok": true }</pre>
+    </div>
+  </div>
+
+  <div class="endpoint">
+    <div class="ep-head">
+      <span class="method DELETE">DELETE</span>
+      <span class="ep-path">/api/etsy/webhooks/:id</span>
+      <span class="auth-tag">superadmin</span>
+    </div>
+    <div class="ep-body">
+      <p class="ep-desc">Xóa webhook endpoint theo ID.</p>
+      <pre>DELETE /api/etsy/webhooks/1</pre>
+      <pre>{ "ok": true }</pre>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════
+     API NGOÀI
+     ══════════════════════════════════════════════════════════ -->
+<section class="section" id="ext-auth">
+  <h2>API Ngoài — Xác thực</h2>
+  <p>API Ngoài dùng API Key trong header <code>X-API-Key</code> cho mọi request. Key được tạo bởi superadmin trong phần <a href="#admin-apikeys">Quản lý API Key</a>.</p>
+
+  <pre>GET /api/etsy/external/orders HTTP/1.1
+Host: product.martin17pingcross.space
+X-API-Key: a3f8b2c1d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1</pre>
+
+  <div class="note note-warn">
+    <span class="note-icon">⚠</span>
+    <span>Chỉ truyền API Key qua header <code>X-API-Key</code>. Không đặt key trong URL (query string) vì URL được ghi vào access log của server.</span>
+  </div>
+</section>
+
+<section class="section" id="ext-orders">
+  <h2>API Ngoài — Đơn hàng</h2>
+
+  <div class="endpoint">
+    <div class="ep-head">
+      <span class="method GET">GET</span>
+      <span class="ep-path">/api/etsy/external/orders</span>
+      <span class="auth-tag">API Key · read</span>
+    </div>
+    <div class="ep-body">
+      <p class="ep-desc">Lấy danh sách đơn hàng đã sync từ Etsy, sắp xếp theo thời gian sync giảm dần.</p>
+      <h3 style="margin-top:0">Query params</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Tham số</th><th>Kiểu</th><th>Mặc định</th><th>Giới hạn</th></tr></thead>
+          <tbody>
+            <tr><td><span class="tname">limit</span></td><td><span class="ttype">integer</span></td><td>50</td><td>1 – 500</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <pre>GET /api/etsy/external/orders?limit=20
+X-API-Key: &lt;key&gt;</pre>
+      <h3>Response</h3>
+      <pre>{
+  "orders": [
+    {
+      "receipt_id": "1234567890",
+      "shop_id": "12345678",
+      "buyer_email": "buyer@example.com",
+      "buyer_name": "John Doe",
+      "status": "paid",
+      "total_price": "29.99",
+      "currency_code": "USD",
+      "created_ts": 1732900000,
+      "synced_at": 1732900060,
+      "raw_json": "{...}"
+    }
+  ]
+}</pre>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Trường</th><th>Kiểu</th><th>Mô tả</th></tr></thead>
+          <tbody>
+            <tr><td><span class="tname">receipt_id</span></td><td><span class="ttype">string</span></td><td>ID đơn hàng trên Etsy</td></tr>
+            <tr><td><span class="tname">status</span></td><td><span class="ttype">string</span></td><td><code>paid</code> · <code>open</code> · <code>completed</code> · <code>canceled</code></td></tr>
+            <tr><td><span class="tname">created_ts</span></td><td><span class="ttype">number</span></td><td>Unix timestamp tạo đơn trên Etsy</td></tr>
+            <tr><td><span class="tname">synced_at</span></td><td><span class="ttype">number</span></td><td>Unix timestamp lần cuối đồng bộ</td></tr>
+            <tr><td><span class="tname">raw_json</span></td><td><span class="ttype">string</span></td><td>Toàn bộ response gốc từ Etsy API dạng JSON string</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="endpoint">
+    <div class="ep-head">
+      <span class="method GET">GET</span>
+      <span class="ep-path">/api/etsy/external/orders/:receiptId</span>
+      <span class="auth-tag">API Key · read</span>
+    </div>
+    <div class="ep-body">
+      <p class="ep-desc">Lấy chi tiết một đơn hàng theo <code>receipt_id</code>.</p>
+      <pre>GET /api/etsy/external/orders/1234567890
+X-API-Key: &lt;key&gt;</pre>
+      <p>Trả về object đơn hàng như trên, hoặc <code>404</code> nếu không tìm thấy.</p>
+    </div>
+  </div>
+
+  <div class="endpoint">
+    <div class="ep-head">
+      <span class="method POST">POST</span>
+      <span class="ep-path">/api/etsy/external/orders</span>
+      <span class="auth-tag">API Key · write</span>
+    </div>
+    <div class="ep-body">
+      <p class="ep-desc">Đẩy dữ liệu đơn hàng vào hệ thống từ bên ngoài. Yêu cầu API key có quyền <code>write</code>. Nếu <code>receipt_id</code> đã tồn tại, chỉ cập nhật <code>status</code> và <code>raw_json</code> — không ghi đè thông tin buyer.</p>
+      <h3 style="margin-top:0">Request body</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Tham số</th><th>Kiểu</th><th></th><th>Mô tả</th></tr></thead>
+          <tbody>
+            <tr><td><span class="tname">receipt_id</span></td><td><span class="ttype">string</span></td><td><span class="treq">BẮT BUỘC</span></td><td>ID đơn hàng Etsy</td></tr>
+            <tr><td><span class="tname">status</span></td><td><span class="ttype">string</span></td><td><span class="topt">tùy chọn</span></td><td>Trạng thái đơn</td></tr>
+            <tr><td>Các trường khác</td><td></td><td><span class="topt">tùy chọn</span></td><td>Chỉ ghi vào DB khi đây là đơn mới. Không cập nhật nếu đơn đã tồn tại.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <pre>{ "ok": true }</pre>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="ext-catalog">
+  <h2>API Ngoài — Catalog sản phẩm</h2>
+
+  <div class="endpoint">
+    <div class="ep-head">
+      <span class="method GET">GET</span>
+      <span class="ep-path">/api/etsy/external/catalog</span>
+      <span class="auth-tag">API Key · read</span>
+    </div>
+    <div class="ep-body">
+      <p class="ep-desc">Lấy danh sách sản phẩm active đã sync từ Etsy.</p>
+      <h3 style="margin-top:0">Query params</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Tham số</th><th>Kiểu</th><th>Mặc định</th><th>Giới hạn</th></tr></thead>
+          <tbody>
+            <tr><td><span class="tname">limit</span></td><td><span class="ttype">integer</span></td><td>100</td><td>1 – 1000</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <pre>GET /api/etsy/external/catalog?limit=50
+X-API-Key: &lt;key&gt;</pre>
+      <h3>Response</h3>
+      <pre>{
+  "listings": [
+    {
+      "listing_id": "987654321",
+      "title": "Custom Embroidered Patch",
+      "price": "12.50",
+      "currency_code": "USD",
+      "quantity": 10,
+      "state": "active",
+      "synced_at": 1732900060,
+      "raw_json": "{...}"
+    }
+  ]
+}</pre>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════
+     WEBHOOKS
+     ══════════════════════════════════════════════════════════ -->
+<section class="section" id="webhook-payload">
+  <h2>Webhooks — Payload và sự kiện</h2>
+  <p>Webhook được gửi qua <code>POST</code> với <code>Content-Type: application/json</code> đến URL đã đăng ký mỗi khi có đơn hàng mới sau chu kỳ sync 5 phút.</p>
+
+  <h3>Các sự kiện</h3>
+  <span class="event-badge">order.created</span>
+  <span class="event-badge">order.status_changed</span>
+  <p style="margin-top:10px; font-size:13px; color:var(--muted)">Mỗi webhook endpoint có thể đăng ký một hoặc cả hai sự kiện, cách nhau bằng dấu phẩy.</p>
+
+  <h3>Cấu trúc payload</h3>
+  <pre>{
+  "event": "order.created",
+  "data": [
+    {
+      "receipt_id": "1234567890",
+      "shop_id": "12345678",
+      "buyer_email": "buyer@example.com",
+      "buyer_name": "John Doe",
+      "status": "paid",
+      "total_price": "29.99",
+      "currency_code": "USD",
+      "created_ts": 1732900000
+    }
+  ],
+  "timestamp": 1732900060000
+}</pre>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>Trường</th><th>Kiểu</th><th>Mô tả</th></tr></thead>
+      <tbody>
+        <tr><td><span class="tname">event</span></td><td><span class="ttype">string</span></td><td>Tên sự kiện</td></tr>
+        <tr><td><span class="tname">data</span></td><td><span class="ttype">array</span></td><td>Danh sách đơn hàng liên quan đến sự kiện</td></tr>
+        <tr><td><span class="tname">timestamp</span></td><td><span class="ttype">number</span></td><td>Unix timestamp (milliseconds) lúc gửi webhook</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note note-info">
+    <span class="note-icon">ℹ</span>
+    <span>Server không retry nếu endpoint trả về lỗi hoặc timeout (10 giây). Nếu cần đảm bảo delivery, dùng thêm <a href="#ext-orders">GET /external/orders</a> để polling định kỳ.</span>
+  </div>
+</section>
+
+<section class="section" id="webhook-hmac">
+  <h2>Webhooks — Xác minh HMAC</h2>
+  <p>Khi đăng ký webhook có <code>secret</code>, mỗi request gửi kèm header <code>X-Webhook-Signature</code> chứa HMAC-SHA256 của toàn bộ body, ký bằng <code>secret</code> đó.</p>
+
+  <h3>Thuật toán</h3>
+  <pre>X-Webhook-Signature = HMAC-SHA256(secret, raw_body_bytes) → hex string</pre>
+
+  <h3>Xác minh trong Node.js</h3>
+  <pre>const crypto = require('crypto');
+
+function verifyWebhook(secret, rawBody, signatureHeader) {
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(rawBody)           // Buffer hoặc string chưa parse
+    .digest('hex');
+  return expected === signatureHeader;
+}
+
+// Express middleware
+app.post('/etsy-webhook', express.raw({ type: 'application/json' }), (req, res) => {
+  const sig = req.headers['x-webhook-signature'];
+  if (!verifyWebhook(process.env.WEBHOOK_SECRET, req.body, sig)) {
+    return res.status(401).json({ error: 'Invalid signature' });
+  }
+  const payload = JSON.parse(req.body);
+  // xử lý payload...
+  res.json({ ok: true });
+});</pre>
+
+  <div class="note note-warn">
+    <span class="note-icon">⚠</span>
+    <span>Dùng <code>express.raw()</code> (hoặc <code>express.text()</code>) thay cho <code>express.json()</code> khi xác minh HMAC. Parse JSON trước khi ký làm thay đổi byte sequence và chữ ký sẽ không khớp.</span>
+  </div>
+
+  <h3>Xác minh trong Python</h3>
+  <pre>import hmac, hashlib
+
+def verify_webhook(secret: str, raw_body: bytes, signature: str) -> bool:
+    expected = hmac.new(
+        secret.encode(),
+        raw_body,
+        hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(expected, signature)</pre>
+</section>
+
+<!-- ── Errors ──────────────────────────────────────────────── -->
+<section class="section" id="errors">
+  <h2>Mã lỗi</h2>
+
+  <div class="full-table">
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>HTTP Status</th><th>Trường hợp</th><th>Body mẫu</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><span class="status-code s-401">401</span></td>
+            <td>Thiếu header <code>X-API-Key</code></td>
+            <td><code>{"error": "Thiếu API key (header X-API-Key)"}</code></td>
+          </tr>
+          <tr>
+            <td><span class="status-code s-403">403</span></td>
+            <td>API key không hợp lệ hoặc đã bị thu hồi</td>
+            <td><code>{"error": "API key không hợp lệ hoặc đã bị thu hồi"}</code></td>
+          </tr>
+          <tr>
+            <td><span class="status-code s-403">403</span></td>
+            <td>API key chỉ có <code>read</code>, gọi endpoint cần <code>write</code></td>
+            <td><code>{"error": "API key chỉ có quyền read"}</code></td>
+          </tr>
+          <tr>
+            <td><span class="status-code s-4xx">400</span></td>
+            <td>Thiếu tham số bắt buộc</td>
+            <td><code>{"error": "Thiếu receipt_id"}</code></td>
+          </tr>
+          <tr>
+            <td><span class="status-code s-4xx">400</span></td>
+            <td>Webhook URL không phải HTTPS hoặc trỏ nội bộ</td>
+            <td><code>{"error": "Webhook URL phải dùng HTTPS"}</code></td>
+          </tr>
+          <tr>
+            <td><span class="status-code s-4xx">404</span></td>
+            <td>Không tìm thấy đơn hàng theo <code>receipt_id</code></td>
+            <td><code>{"error": "Không tìm thấy"}</code></td>
+          </tr>
+          <tr>
+            <td><span class="status-code s-4xx">500</span></td>
+            <td>Lỗi server nội bộ (xem log server để chi tiết)</td>
+            <td><code>{"error": "..."}</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+</main>
+</div>

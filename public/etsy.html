@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Etsy — Xưởng Thêu</title>
+<link rel="stylesheet" href="/css/style.css?v=112">
+<script src="/js/theme.js?v=104"></script>
+<style>
+.etsy-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 20px; font-size: 0.85rem; font-weight: 600; }
+.etsy-badge.ket-noi { background: color-mix(in srgb, var(--color-success, #22c55e) 15%, transparent); color: var(--color-success, #22c55e); }
+.etsy-badge.chua-ket-noi { background: color-mix(in srgb, var(--color-danger, #ef4444) 15%, transparent); color: var(--color-danger, #ef4444); }
+.etsy-stats { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-4) 0; }
+.etsy-stat { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 10px 16px; min-width: 110px; text-align: center; }
+.etsy-stat .so { font-size: 1.5rem; font-weight: 700; color: var(--color-primary); line-height: 1.2; }
+.etsy-stat .nhan { font-size: 0.78rem; color: var(--color-text-muted); margin-top: 2px; }
+.key-box { font-family: monospace; font-size: 0.82rem; word-break: break-all; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 8px 10px; }
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<div class="page">
+  <h2>Tích hợp Etsy</h2>
+
+  <div id="khoi-trang-thai"></div>
+
+  <!-- API Keys -->
+  <details style="margin-top:var(--space-6)" id="details-apikeys">
+    <summary class="btn-hanh-dong phu">Quản lý API Key</summary>
+    <p style="margin:var(--space-3) 0 var(--space-2);color:var(--color-text-muted)">Cấp quyền truy cập cho hệ thống ngoài (n8n, Make…). Key chỉ hiển thị một lần khi tạo.</p>
+    <div id="khoi-key-moi" style="display:none;margin-bottom:var(--space-3)">
+      <p style="font-weight:600;color:var(--color-success)">Key mới — lưu lại ngay!</p>
+      <div class="key-box" id="gia-tri-key-moi"></div>
+      <button type="button" class="btn-hanh-dong phu" id="btn-copy-key" style="margin-top:var(--space-2)">Sao chép</button>
+    </div>
+    <div class="bang-cuon-ngang"><table id="bang-api-keys" class="info-table"></table></div>
+    <form id="form-them-key" class="inline-form" style="margin-top:var(--space-3)">
+      <div class="truong">
+        <label for="key-label">Tên / mô tả key</label>
+        <input id="key-label" required placeholder="vd: n8n prod">
+      </div>
+      <div class="truong">
+        <label for="key-perms">Quyền</label>
+        <select id="key-perms">
+          <option value="read">read (chỉ đọc)</option>
+          <option value="write">write (đọc + ghi)</option>
+        </select>
+      </div>
+      <button type="submit" class="btn-hanh-dong">Tạo API Key</button>
+    </form>
+  </details>
+
+  <!-- Webhooks -->
+  <details style="margin-top:var(--space-6)" id="details-webhooks">
+    <summary class="btn-hanh-dong phu">Quản lý Webhook</summary>
+    <p style="margin:var(--space-3) 0 var(--space-2);color:var(--color-text-muted)">Webhook nhận thông báo khi có đơn hàng mới (<code>order.created</code>) sau mỗi chu kỳ sync 5 phút. URL phải dùng HTTPS, không được là địa chỉ nội bộ.</p>
+    <div class="bang-cuon-ngang"><table id="bang-webhooks" class="info-table"></table></div>
+    <form id="form-them-wh" class="inline-form" style="margin-top:var(--space-3)">
+      <div class="truong" style="flex:2;min-width:220px">
+        <label for="wh-url">URL endpoint (https://…)</label>
+        <input id="wh-url" type="url" required placeholder="https://hooks.example.com/etsy">
+      </div>
+      <div class="truong" style="flex:1;min-width:180px">
+        <label for="wh-secret">Secret HMAC (để trống nếu không cần)</label>
+        <input id="wh-secret" placeholder="my-secret">
+      </div>
+      <div class="truong">
+        <label for="wh-events">Sự kiện</label>
+        <select id="wh-events">
+          <option value="order.created">order.created</option>
+        </select>
+      </div>
+      <button type="submit" class="btn-hanh-dong">Thêm Webhook</button>
+    </form>
+  </details>
+</div>
+
+<script src="/js/icons.js?v=106"></script>
+<script src="/js/api.js?v=144"></script>
+<script>
+(async () => {
+  const user = await requireLoginOrRedirect();
+  if (!user) return;
+  renderNav(user, 'etsy');
+  if (user.vaiTro !== 'superadmin') {
+    document.querySelector('.page').innerHTML = '<p>Bạn không có quyền truy cập trang này.</p>';
+    return;
+  }
+  await Promise.all([taiTrangThai(), taiApiKeys(), taiWebhooks()]);
+})();
+
+async function taiTrangThai() {
+  try {
+    const d = await apiFetch('/etsy/status');
+    const badge = d.authorized
+      ? `<span class="etsy-badge ket-noi">✓ Đã kết nối</span>`
+      : `<span class="etsy-badge chua-ket-noi">✗ Chưa kết nối</span>`;
+    const shopInfo = d.shop_id
+      ? `<p style="margin:var(--space-2) 0 0;color:var(--color-text-muted)">Shop ID: <strong>${escapeHtml(d.shop_id)}</strong>` +
+        (d.token_expires_at ? ` &nbsp;·&nbsp; Token hết hạn: ${new Date(d.token_expires_at * 1000).toLocaleString('vi-VN')}` : '') + `</p>`
+      : '';
+    const stats = `<div class="etsy-stats">
+      <div class="etsy-stat"><div class="so">${d.order_count}</div><div class="nhan">Đơn hàng</div></div>
+      <div class="etsy-stat"><div class="so">${d.listing_count}</div><div class="nhan">Sản phẩm</div></div>
+      <div class="etsy-stat"><div class="so">${d.api_key_count}</div><div class="nhan">API Key</div></div>
+      <div class="etsy-stat"><div class="so">${d.webhook_count}</div><div class="nhan">Webhook</div></div>
+    </div>`;
+    document.getElementById('khoi-trang-thai').innerHTML = `
+      <div>${badge}${shopInfo}</div>
+      ${stats}
+      <div style="display:flex;gap:var(--space-3);flex-wrap:wrap;margin-top:var(--space-2)">
+        <a href="/api/etsy/auth/start" class="btn-hanh-dong ${d.authorized ? 'phu' : ''}">${d.authorized ? 'Kết nối lại Etsy' : 'Kết nối Etsy'}</a>
+        ${d.authorized ? `<button type="button" class="btn-hanh-dong phu" id="btn-sync">Đồng bộ ngay</button>` : ''}
+      </div>`;
+    if (d.authorized) {
+      document.getElementById('btn-sync').onclick = async () => {
+        const btn = document.getElementById('btn-sync');
+        btn.disabled = true; btn.textContent = 'Đang đồng bộ…';
+        try {
+          await apiFetch('/etsy/sync-now', { method: 'POST' });
+          btn.textContent = 'Đã kích hoạt';
+          setTimeout(() => { btn.disabled = false; btn.textContent = 'Đồng bộ ngay'; }, 3000);
+        } catch (err) { alert(err.message); btn.disabled = false; btn.textContent = 'Đồng bộ ngay'; }
+      };
+    }
+  } catch (err) {
+    document.getElementById('khoi-trang-thai').innerHTML =
+      `<p style="color:var(--color-danger)">Không tải được trạng thái: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+async function taiApiKeys() {
+  try {
+    const list = await apiFetch('/etsy/api-keys');
+    const bang = document.getElementById('bang-api-keys');
+    if (!list.length) {
+      bang.innerHTML = '<tr><td colspan="5" style="color:var(--color-text-muted)">Chưa có API key nào</td></tr>';
+      return;
+    }
+    bang.innerHTML = `<tr><th>ID</th><th>Label</th><th>Quyền</th><th>Dùng lần cuối</th><th></th></tr>` +
+      list.map(k => `<tr>
+        <td>${k.id}</td>
+        <td>${escapeHtml(k.label || '')}</td>
+        <td>${escapeHtml(k.permissions)}</td>
+        <td>${k.last_used_at ? new Date(k.last_used_at * 1000).toLocaleString('vi-VN') : '—'}</td>
+        <td>${k.active
+          ? `<button class="btn-hanh-dong phu" data-id="${k.id}" onclick="thuHoiKey(Number(this.dataset.id))">Thu hồi</button>`
+          : '<span style="color:var(--color-text-muted)">Đã thu hồi</span>'}</td>
+      </tr>`).join('');
+  } catch (err) { alert('Lỗi tải API keys: ' + err.message); }
+}
+
+async function taiWebhooks() {
+  try {
+    const list = await apiFetch('/etsy/webhooks');
+    const bang = document.getElementById('bang-webhooks');
+    if (!list.length) {
+      bang.innerHTML = '<tr><td colspan="4" style="color:var(--color-text-muted)">Chưa có webhook nào</td></tr>';
+      return;
+    }
+    bang.innerHTML = `<tr><th>ID</th><th>URL</th><th>Sự kiện</th><th></th></tr>` +
+      list.map(w => `<tr>
+        <td>${w.id}</td>
+        <td style="font-family:monospace;font-size:0.85rem;word-break:break-all">${escapeHtml(w.url)}</td>
+        <td style="font-size:0.85rem">${escapeHtml(w.events)}</td>
+        <td>${w.active
+          ? `<button class="btn-hanh-dong phu" data-id="${w.id}" onclick="xoaWebhook(Number(this.dataset.id))">Xoá</button>`
+          : '<span style="color:var(--color-text-muted)">Đã xoá</span>'}</td>
+      </tr>`).join('');
+  } catch (err) { alert('Lỗi tải webhooks: ' + err.message); }
+}
+
+async function thuHoiKey(id) {
+  if (!confirm(`Thu hồi API key #${id}? Mọi request dùng key này sẽ nhận 403.`)) return;
+  try {
+    await apiFetch('/etsy/api-keys/' + id, { method: 'DELETE' });
+    await Promise.all([taiApiKeys(), taiTrangThai()]);
+  } catch (err) { alert(err.message); }
+}
+
+async function xoaWebhook(id) {
+  if (!confirm(`Xoá webhook #${id}?`)) return;
+  try {
+    await apiFetch('/etsy/webhooks/' + id, { method: 'DELETE' });
+    await Promise.all([taiWebhooks(), taiTrangThai()]);
+  } catch (err) { alert(err.message); }
+}
+
+document.getElementById('form-them-key').onsubmit = async (e) => {
+  e.preventDefault();
+  const label = document.getElementById('key-label').value.trim();
+  const permissions = document.getElementById('key-perms').value;
+  try {
+    const res = await apiFetch('/etsy/api-keys', { method: 'POST', body: JSON.stringify({ label, permissions }) });
+    document.getElementById('gia-tri-key-moi').textContent = res.key;
+    document.getElementById('khoi-key-moi').style.display = '';
+    document.getElementById('key-label').value = '';
+    await Promise.all([taiApiKeys(), taiTrangThai()]);
+  } catch (err) { alert(err.message); }
+};
+
+document.getElementById('btn-copy-key').onclick = async () => {
+  const val = document.getElementById('gia-tri-key-moi').textContent;
+  const btn = document.getElementById('btn-copy-key');
+  try {
+    await navigator.clipboard.writeText(val);
+    btn.textContent = 'Đã sao chép!';
+    setTimeout(() => { btn.textContent = 'Sao chép'; }, 2000);
+  } catch {
+    const range = document.createRange();
+    range.selectNode(document.getElementById('gia-tri-key-moi'));
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    btn.textContent = 'Chọn thủ công rồi Ctrl+C';
+  }
+};
+
+document.getElementById('form-them-wh').onsubmit = async (e) => {
+  e.preventDefault();
+  const url = document.getElementById('wh-url').value.trim();
+  const secret = document.getElementById('wh-secret').value.trim();
+  const events = document.getElementById('wh-events').value;
+  try {
+    await apiFetch('/etsy/webhooks', { method: 'POST', body: JSON.stringify({ url, secret, events }) });
+    document.getElementById('wh-url').value = '';
+    document.getElementById('wh-secret').value = '';
+    await Promise.all([taiWebhooks(), taiTrangThai()]);
+  } catch (err) { alert(err.message); }
+};
+</script>
+</body>
+</html>

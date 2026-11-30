@@ -904,6 +904,7 @@ function renderNav(user, active) {
     // không còn chỉ là cài đặt giao diện cá nhân như trước). Chặn thật nằm ở settings.html (giống
     // users.html) + các route API — dòng dưới chỉ ẩn menu, không phải lớp bảo vệ.
     if (user.vaiTro === 'superadmin') {
+      links.push({ href: '/etsy.html', label: 'Etsy', icon: 'navSettings', key: 'etsy' });
       links.push({ href: '/settings.html', label: 'Setting', icon: 'navSettings', key: 'settings' });
     }
   }
