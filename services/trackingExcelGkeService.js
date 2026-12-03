@@ -53,7 +53,7 @@ function kiemTraDon(row, rows) {
   let cauHinh = null;
   try { cauHinh = gkeService.layCauHinhGkeChoDon(row); } catch (e) { lyDo.push(e.message.replace(/^\[[^\]]*\]\s*/, '')); }
   if (cauHinh) {
-    const thieuCh = [['serviceCode', 'Mã dịch vụ (service code)'], ['customsDeclaredPrice', 'Giá khai báo'], ['customsItemName', 'Tên hàng khai báo'], ['customsCurrency', 'Loại tiền khai báo']]
+    const thieuCh = [['customsDeclaredPrice', 'Giá khai báo'], ['customsItemName', 'Tên hàng khai báo'], ['customsCurrency', 'Loại tiền khai báo']]
       .filter(([k]) => !cauHinh[k]).map(([, n]) => n);
     if (thieuCh.length) lyDo.push(`Tài khoản GKE "${cauHinh.ten}" thiếu cấu hình: ${thieuCh.join(', ')} — cập nhật ở Settings.`);
     // Giá phải là SỐ (vd "10 USD", "10,5" -> NaN, ghi vào Excel thành <v>NaN</v> làm HỎNG file) — giống chốt cân nặng bên dưới.
@@ -89,11 +89,14 @@ function kiemTraDon(row, rows) {
   if (/\bP\.?\s*O\.?\s*BOX\b/i.test(`${s('DIA_CHI_TEN_DUONG')} ${s('DIA_CHI_TEN_DUONG_2')}`)) canhBao.push('Địa chỉ có PO Box — GKE từng báo "Po Box not supported". Không tự sửa địa chỉ khách.');
   if (Object.keys(trackingAutoService.docThongTinGke(row)).length) canhBao.push('Đang dùng dữ liệu SỬA TAY gửi GKE (hộp đỏ).');
 
+  const maDichVu = maQg === 'US' ? cauHinh.serviceCodeUs : cauHinh.serviceCodeUk;
+  if (!maDichVu) { lyDo.push(`Tài khoản GKE "${cauHinh.ten}" chưa cấu hình Mã dịch vụ ${maQg === 'US' ? 'US (serviceCodeUs)' : 'UK (serviceCodeUk)'} — cập nhật ở Settings.`); return kq; }
+
   kq.hopLe = true;
   kq.taiKhoan = { id: String(cauHinh.id), ten: cauHinh.ten || `#${cauHinh.id}` };
   const gia = Number(cauHinh.customsDeclaredPrice);
   kq.duLieu = {
-    customer_order_num: row.STT_Key, service_code: cauHinh.serviceCode,
+    customer_order_num: row.STT_Key, service_code: maDichVu,
     'consignee_info.full_name': s('TEN'), 'consignee_info.phone': sdt, 'consignee_info.email': '',
     'consignee_info.country': maQg, 'consignee_info.postcode': zip, 'consignee_info.province': s('DIA_CHI_BANG'),
     'consignee_info.city': s('DIA_CHI_TEN_TP'), 'consignee_info.street': s('DIA_CHI_TEN_DUONG'), 'consignee_info.address': s('DIA_CHI_TEN_DUONG_2'),

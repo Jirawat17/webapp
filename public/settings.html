@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
@@ -66,6 +66,14 @@
   <details id="details-ticker" style="margin-top:var(--space-6)">
     <summary class="btn-hanh-dong phu">Ticker đơn ưu tiên</summary>
     <p>Dải chữ chạy ngang phía dưới menu, hiển thị các đơn đang được đánh dấu ưu tiên (mọi tài khoản đã đăng nhập đều thấy). Thay đổi có hiệu lực sau khi tải lại trang.</p>
+    <label style="display:flex;align-items:center;gap:var(--space-3);margin-top:var(--space-3)">
+      <input type="checkbox" id="ticker-hien-inp">
+      <span>Hiện ticker</span>
+    </label>
+    <label style="display:flex;align-items:center;gap:var(--space-3);margin-top:var(--space-2)">
+      <input type="checkbox" id="ticker-chay-inp">
+      <span>Chạy (animation cuộn)</span>
+    </label>
     <label style="display:flex;align-items:center;gap:var(--space-3);margin-top:var(--space-3)">
       <span style="white-space:nowrap">Tốc độ chạy:</span>
       <input type="range" id="ticker-speed-inp" min="10" max="120" step="5" style="flex:1;accent-color:var(--color-primary)">
@@ -434,7 +442,7 @@
 </div>
 
 <script src="/js/icons.js?v=106"></script>
-<script src="/js/api.js?v=145"></script>
+<script src="/js/api.js?v=146"></script>
 <script>
 (async () => {
   const user = await requireLoginOrRedirect();
@@ -489,12 +497,14 @@
   document.getElementById('btn-kiem-tra-config').onclick = () => taiConfigSeller(true);
   datTaiLaiSauDayLai(taiDongBoSeller);
 
-  // Ticker speed + interval
+  // Ticker speed + interval + hiện/ẩn + chạy/dừng
   (() => {
     const inp = document.getElementById('ticker-speed-inp');
     const lbl = document.getElementById('ticker-speed-val');
     const msg = document.getElementById('ticker-speed-msg');
     const selInterval = document.getElementById('ticker-interval-inp');
+    const chkHien = document.getElementById('ticker-hien-inp');
+    const chkChay = document.getElementById('ticker-chay-inp');
     const hienThi = v => { lbl.textContent = v + ' giây'; };
     const cur = Math.max(10, Math.min(120, parseInt(localStorage.getItem('ticker_toc_do') || '40', 10)));
     inp.value = cur; hienThi(cur);
@@ -502,9 +512,13 @@
     const curInterval = localStorage.getItem('ticker_tan_suat') || '60';
     const optInterval = selInterval.querySelector(`option[value="${curInterval}"]`);
     if (optInterval) optInterval.selected = true;
+    chkHien.checked = localStorage.getItem('ticker_an') !== '1';
+    chkChay.checked = localStorage.getItem('ticker_dung') !== '1';
     document.getElementById('btn-luu-ticker').onclick = () => {
       localStorage.setItem('ticker_toc_do', inp.value);
       localStorage.setItem('ticker_tan_suat', selInterval.value);
+      localStorage.setItem('ticker_an', chkHien.checked ? '0' : '1');
+      localStorage.setItem('ticker_dung', chkChay.checked ? '0' : '1');
       msg.style.display = '';
       setTimeout(() => { msg.style.display = 'none'; }, 3000);
     };
@@ -901,7 +915,8 @@ async function themLoaiHangMoi() {
 // khớp đúng services/gkeService.js#CAC_TRUONG_CAU_HINH_GKE.
 const TRUONG_TK_GKE = [
   ['ten', 'Tên tài khoản', 'text'], ['username', 'Username', 'text'], ['password', 'Password', 'password'],
-  ['serviceCode', 'Mã dịch vụ (service_code)', 'text'],
+  ['serviceCodeUs', 'Mã dịch vụ US (service_code)', 'text'],
+  ['serviceCodeUk', 'Mã dịch vụ UK (service_code)', 'text'],
   ['customsCurrency', 'Đơn vị tiền tệ khai báo', 'text', 'USD'], ['customsItemName', 'Tên hàng khai báo', 'text', 'Embroidered garment'],
   ['customsHsCode', 'Mã HS', 'text'], ['customsDeclaredPrice', 'Giá trị khai báo (mỗi kiện)', 'number'],
   ['shipperName', 'Tên xưởng (người gửi)', 'text', 'Maxthread VN'], ['shipperPhone', 'Số điện thoại', 'text'],

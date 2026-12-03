@@ -49,7 +49,8 @@ function layGiaTri(dong, tenCot, bienEnv, macDinh = '') {
 // [khoá dùng trong code/giao diện, tên cột SQLite]
 const CAC_TRUONG_CAU_HINH_GKE = [
   ['ten', 'Ten'],
-  ['username', 'GkeUsername'], ['password', 'GkePassword'], ['serviceCode', 'GkeServiceCode'],
+  ['username', 'GkeUsername'], ['password', 'GkePassword'],
+  ['serviceCodeUs', 'GkeServiceCodeUs'], ['serviceCodeUk', 'GkeServiceCodeUk'],
   ['shipperName', 'GkeShipperName'], ['shipperPhone', 'GkeShipperPhone'],
   ['shipperAddress', 'GkeShipperAddress'], ['shipperCity', 'GkeShipperCity'],
   ['shipperProvince', 'GkeShipperProvince'], ['shipperPostcode', 'GkeShipperPostcode'],
@@ -535,16 +536,35 @@ function tinhCanNangKg(donHang, cauHinh) {
 // inLabelChoDon() (services/trackingAutoService.js) đều cần nhận diện đúng giá trị này.
 const MA_DANG_CHO_TEM = 'DANG_CHO_GKE_TAO_TEM';
 
+// Chọn mã dịch vụ GKE theo quốc gia đích (US → serviceCodeUs, GB → serviceCodeUk).
+// Ném loiChung nếu chưa cấu hình hoặc quốc gia không nhận ra → không tính vào retry per-đơn.
+function chonMaDichVu(donHang, cauHinh, nhatKy) {
+  let ma;
+  try { ma = maQuocGia(donHang.DIA_CHI_NUOC); } catch (e) { throw loiChung(e.message); }
+  if (ma === 'US') {
+    if (!cauHinh.serviceCodeUs) throw loiChung('[chuẩn bị dữ liệu] Chưa cấu hình Mã dịch vụ US (serviceCodeUs) cho tài khoản GKE này — vào menu Tracking → tài khoản GKE để nhập.');
+    ghi(nhatKy, `[GKE] Dùng mã dịch vụ US: ${cauHinh.serviceCodeUs}`);
+    return cauHinh.serviceCodeUs;
+  }
+  if (ma === 'GB') {
+    if (!cauHinh.serviceCodeUk) throw loiChung('[chuẩn bị dữ liệu] Chưa cấu hình Mã dịch vụ UK (serviceCodeUk) cho tài khoản GKE này — vào menu Tracking → tài khoản GKE để nhập.');
+    ghi(nhatKy, `[GKE] Dùng mã dịch vụ UK: ${cauHinh.serviceCodeUk}`);
+    return cauHinh.serviceCodeUk;
+  }
+  throw loiChung(`[chuẩn bị dữ liệu] Quốc gia "${donHang.DIA_CHI_NUOC}" (mã ${ma}) không có mã dịch vụ GKE — chỉ hỗ trợ US và UK.`);
+}
+
 // Tạo 1 vận đơn THẬT bên GKE — chỉ gọi hàm này khi đơn CHƯA từng tạo vận đơn lần nào.
 async function taoDonGke(donHang, cauHinh, nhatKy) {
-  const thieuCauHinh = ['serviceCode', 'customsHsCode', 'customsDeclaredPrice'].filter(k => !cauHinh[k]);
+  const thieuCauHinh = ['customsHsCode', 'customsDeclaredPrice'].filter(k => !cauHinh[k]);
   if (thieuCauHinh.length) {
     throw loiChung(`[chuẩn bị dữ liệu] Thiếu ${thieuCauHinh.join(', ')} trong cấu hình GKE — vào menu Tracking để nhập.`);
   }
+  const maDichVu = chonMaDichVu(donHang, cauHinh, nhatKy); // ném loiChung nếu thiếu/không nhận ra
 
   const body = {
     customer_order_num: donHang.STT_Key,
-    service_code: cauHinh.serviceCode,
+    service_code: maDichVu,
     'need-track': 'Y',
     need_scan: false,
     shipper_info: thongTinNguoiGui(cauHinh),

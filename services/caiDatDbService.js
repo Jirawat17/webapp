@@ -42,7 +42,7 @@ function datCaiDatHangLoat(nguongHamming) {
 // trangThaiDbService.js#ghiDe), không phải nơi nào ghi cũng phải biết đủ mọi cột.
 const CAC_COT_CAU_HINH_TRACKING = [
   'BatTuDongMuaTracking', 'SoPhutCho',
-  'GkeUsername', 'GkePassword', 'GkeServiceCode', 'GkeShipperName', 'GkeShipperPhone',
+  'GkeUsername', 'GkePassword', 'GkeServiceCode', 'GkeServiceCodeUs', 'GkeServiceCodeUk', 'GkeShipperName', 'GkeShipperPhone',
   'GkeShipperAddress', 'GkeShipperCity', 'GkeShipperProvince', 'GkeShipperPostcode',
   'GkeCustomsItemName', 'GkeCustomsHsCode', 'GkeCustomsDeclaredPrice', 'GkeCustomsCurrency',
   'CanNangMoiAoKg',
@@ -271,6 +271,10 @@ if (!db.prepare(`PRAGMA table_info(danh_sach_xuong)`).all().some(c => c.name ===
 // số dư sau. '' = chưa dùng. Cũng không nằm trong CAC_COT_TAI_KHOAN_GKE.
 const COT_THEM_GKE = ['HetTienLuc', 'HetTienLyDo', 'HetTienDaBao', 'SoDu', 'GiaMotDon', 'NguongSoDu', 'SoDuDaBao'];
 for (const c of COT_THEM_GKE) {
+  if (!db.prepare(`PRAGMA table_info(tai_khoan_gke)`).all().some(x => x.name === c)) db.exec(`ALTER TABLE tai_khoan_gke ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+}
+// GkeServiceCodeUs/Uk nằm trong CAC_COT_TAI_KHOAN_GKE (startsWith Gke) nên không dùng COT_THEM_GKE — migrate riêng (03/12/2026).
+for (const c of ['GkeServiceCodeUs', 'GkeServiceCodeUk']) {
   if (!db.prepare(`PRAGMA table_info(tai_khoan_gke)`).all().some(x => x.name === c)) db.exec(`ALTER TABLE tai_khoan_gke ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
 }
 function layDanhSachTaiKhoanGke() {

@@ -968,6 +968,7 @@ function renderNav(user, active) {
 // Ticker đơn ưu tiên — hiển thị ở Đơn hàng / Chạy máy / Vẽ file, sau #nav
 async function khoiDongTicker(user) {
   if (!user) return;
+  if (localStorage.getItem('ticker_an') === '1') return; // người dùng đã ẩn ticker — kiểm TRƯỚC flag để không "dùng" dedup khi ticker tắt
   if (window._tickerDaKhoiDong) return; // tránh gọi lại khi renderNav chạy nhiều lần
   window._tickerDaKhoiDong = true;
 
@@ -976,7 +977,36 @@ async function khoiDongTicker(user) {
   if (!wrap) {
     wrap = document.createElement('div');
     wrap.id = 'ticker-uu-tien';
-    wrap.style.cssText = 'overflow:hidden;white-space:nowrap;background:var(--color-warning-bg,#fef9c3);color:var(--color-warning-text,#854d0e);border-bottom:1px solid var(--color-border);font-size:0.88rem;font-weight:600;display:none';
+    wrap.style.cssText = 'display:none;align-items:center;background:var(--color-warning-bg,#fef9c3);color:var(--color-warning-text,#854d0e);border-bottom:1px solid var(--color-border);font-size:0.88rem;font-weight:600';
+    // Vùng cuộn
+    const scroll = document.createElement('div');
+    scroll.id = 'ticker-scroll';
+    scroll.style.cssText = 'overflow:hidden;white-space:nowrap;flex:1;min-width:0';
+    wrap.appendChild(scroll);
+    // Nút điều khiển (dừng/chạy + ẩn)
+    const btns = document.createElement('div');
+    btns.style.cssText = 'flex-shrink:0;display:flex;align-items:center;border-left:1px solid var(--color-border);opacity:0.65';
+    const btnPause = document.createElement('button');
+    btnPause.id = 'ticker-btn-pause';
+    btnPause.style.cssText = 'background:none;border:none;cursor:pointer;color:inherit;padding:3px 8px;font-size:0.95rem;line-height:1';
+    btnPause.title = 'Dừng / chạy';
+    btnPause.textContent = localStorage.getItem('ticker_dung') === '1' ? '▶' : '⏸';
+    btnPause.onclick = () => {
+      const track = wrap.querySelector('.ticker-track');
+      if (!track) return;
+      const paused = track.style.animationPlayState === 'paused';
+      track.style.animationPlayState = paused ? 'running' : 'paused';
+      btnPause.textContent = paused ? '⏸' : '▶';
+      localStorage.setItem('ticker_dung', paused ? '0' : '1');
+    };
+    const btnClose = document.createElement('button');
+    btnClose.style.cssText = 'background:none;border:none;cursor:pointer;color:inherit;padding:3px 8px;font-size:1.1rem;line-height:1';
+    btnClose.title = 'Ẩn ticker (bật lại trong Cài đặt)';
+    btnClose.textContent = '×';
+    btnClose.onclick = () => { wrap.style.display = 'none'; localStorage.setItem('ticker_an', '1'); };
+    btns.appendChild(btnPause);
+    btns.appendChild(btnClose);
+    wrap.appendChild(btns);
     const nav = document.getElementById('nav');
     if (nav && nav.parentNode) nav.parentNode.insertBefore(wrap, nav.nextSibling);
     else document.body.prepend(wrap);
@@ -998,6 +1028,7 @@ async function khoiDongTicker(user) {
   async function capNhat() {
     let data;
     try { data = await apiFetch('/ticker'); } catch (e) { console.error('[ticker] lỗi API:', e.message, e.status); return; }
+    const scroll = document.getElementById('ticker-scroll');
     if (!data.donUuTien || !data.donUuTien.length) { wrap.style.display = 'none'; return; }
     const tongSL = data.donUuTien.reduce((s, { sl }) => s + (parseInt(sl, 10) || 0), 0);
     const nhan = data.donUuTien.map(({ ma, cap, thongBao }) => {
@@ -1006,8 +1037,12 @@ async function khoiDongTicker(user) {
     }).join('   ');
     // Duplicate để CSS -50% loop mượt
     const mot = `🔴 Đơn ưu tiên${tongSL ? ` · Tổng SL: ${tongSL}` : ''}: ${nhan}    `;
-    wrap.innerHTML = `<span class="ticker-track">${mot}${mot}</span>`;
-    wrap.style.display = '';
+    if (scroll) scroll.innerHTML = `<span class="ticker-track">${mot}${mot}</span>`;
+    if (localStorage.getItem('ticker_dung') === '1') {
+      const track = wrap.querySelector('.ticker-track');
+      if (track) track.style.animationPlayState = 'paused';
+    }
+    wrap.style.display = 'flex';
   }
 
   await capNhat();
