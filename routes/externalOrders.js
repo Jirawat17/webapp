@@ -54,6 +54,29 @@ router.delete('/api-keys/:id', requireExactRole('superadmin'), (req, res) => {
   res.json({ ok: true });
 });
 
+router.put('/api-keys/:id/label', requireExactRole('superadmin'), (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID không hợp lệ' });
+  const label = req.body.label ? String(req.body.label).trim() : '';
+  if (!label) return res.status(400).json({ error: 'Tên team không được để trống' });
+  if (!externalDb.suaLabelApiKey(id, label)) return res.status(404).json({ error: 'Không tìm thấy API key' });
+  res.json({ ok: true });
+});
+
+router.put('/api-keys/:id/restore', requireExactRole('superadmin'), (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID không hợp lệ' });
+  if (!externalDb.khoiPhucApiKey(id)) return res.status(404).json({ error: 'Không tìm thấy API key' });
+  res.json({ ok: true });
+});
+
+router.delete('/api-keys/:id/xoa-han', requireExactRole('superadmin'), (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID không hợp lệ' });
+  if (!externalDb.xoaHanApiKey(id)) return res.status(404).json({ error: 'Không tìm thấy API key' });
+  res.json({ ok: true });
+});
+
 router.put('/api-keys/:id/webhook', requireExactRole('superadmin'), (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID không hợp lệ' });

@@ -157,20 +157,38 @@ async function taiKeys() {
       bang.innerHTML = '<tr><td colspan="5" style="color:var(--color-text-muted)">Chưa có API key nào</td></tr>';
       return;
     }
-    bang.innerHTML = `<tr><th>ID</th><th>Tên team</th><th>Webhook URL</th><th>Dùng lần cuối</th><th></th></tr>` +
-      list.map(k => `<tr>
+    bang.innerHTML = `<tr><th>ID</th><th>Tên team</th><th>Webhook URL</th><th>Dùng lần cuối</th><th>Hành động</th></tr>` +
+      list.map(k => `<tr style="${k.active ? '' : 'opacity:0.6'}">
         <td>${k.id}</td>
-        <td>${escapeHtml(k.label)}</td>
-        <td style="font-size:0.8rem;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-          ${k.webhook_url ? `<span title="${escapeHtml(k.webhook_url)}">${escapeHtml(k.webhook_url.replace(/^https?:\/\//, '').slice(0, 40))}${k.webhook_url.length > 46 ? '…' : ''}</span>` : '<span style="color:var(--color-text-muted)">—</span>'}
-          <button class="btn-hanh-dong phu" style="padding:1px 7px;font-size:0.75rem;margin-left:4px" data-id="${k.id}" data-url="${escapeHtml(k.webhook_url || '')}" onclick="datWebhook(Number(this.dataset.id), this.dataset.url)">Đặt</button>
+        <td>
+          ${escapeHtml(k.label)}
+          <button class="btn-hanh-dong phu" style="padding:1px 6px;font-size:0.72rem;margin-left:4px" data-id="${k.id}" data-label="${escapeHtml(k.label)}" onclick="suaTen(Number(this.dataset.id), this.dataset.label)">Sửa</button>
+        </td>
+        <td style="font-size:0.8rem;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+          ${k.webhook_url ? `<span title="${escapeHtml(k.webhook_url)}">${escapeHtml(k.webhook_url.replace(/^https?:\/\//, '').slice(0, 36))}${k.webhook_url.length > 42 ? '…' : ''}</span>` : '<span style="color:var(--color-text-muted)">—</span>'}
+          <button class="btn-hanh-dong phu" style="padding:1px 6px;font-size:0.72rem;margin-left:4px" data-id="${k.id}" data-url="${escapeHtml(k.webhook_url || '')}" onclick="datWebhook(Number(this.dataset.id), this.dataset.url)">Sửa</button>
         </td>
         <td>${k.last_used_at ? new Date(k.last_used_at).toLocaleString('vi-VN') : '—'}</td>
-        <td>${k.active
-          ? `<button class="btn-hanh-dong phu" data-id="${k.id}" onclick="thuHoiKey(Number(this.dataset.id))">Thu hồi</button>`
-          : '<span style="color:var(--color-text-muted)">Đã thu hồi</span>'}</td>
+        <td style="white-space:nowrap;display:flex;gap:4px;flex-wrap:wrap">
+          ${k.active
+            ? `<button class="btn-hanh-dong phu" data-id="${k.id}" onclick="thuHoiKey(Number(this.dataset.id))">Thu hồi</button>`
+            : `<span style="color:var(--color-text-muted);font-size:0.8rem">Đã thu hồi</span>
+               <button class="btn-hanh-dong phu" data-id="${k.id}" onclick="khoiPhucKey(Number(this.dataset.id))">Khôi phục</button>`
+          }
+          <button class="btn-hanh-dong phu" style="color:var(--color-primary)" data-id="${k.id}" data-label="${escapeHtml(k.label)}" onclick="xoaHanKey(Number(this.dataset.id), this.dataset.label)">Xóa</button>
+        </td>
       </tr>`).join('');
   } catch (err) { alert('Lỗi tải API keys: ' + err.message); }
+}
+
+async function suaTen(id, tenHienTai) {
+  const ten = prompt('Tên team mới cho key #' + id + ':', tenHienTai);
+  if (ten === null) return;
+  if (!ten.trim()) { alert('Tên team không được để trống'); return; }
+  try {
+    await apiFetch('/external/api-keys/' + id + '/label', { method: 'PUT', body: JSON.stringify({ label: ten.trim() }) });
+    await taiKeys();
+  } catch (err) { alert(err.message); }
 }
 
 async function datWebhook(id, urlHienTai) {
@@ -184,9 +202,25 @@ async function datWebhook(id, urlHienTai) {
 }
 
 async function thuHoiKey(id) {
-  if (!confirm(`Thu hồi API key #${id}? Mọi request dùng key này sẽ nhận 403.`)) return;
+  if (!confirm(`Thu hồi API key #${id}? Mọi request dùng key này sẽ nhận 403 (có thể khôi phục sau).`)) return;
   try {
     await apiFetch('/external/api-keys/' + id, { method: 'DELETE' });
+    await taiKeys();
+  } catch (err) { alert(err.message); }
+}
+
+async function khoiPhucKey(id) {
+  if (!confirm(`Khôi phục API key #${id}? Key này sẽ hoạt động trở lại.`)) return;
+  try {
+    await apiFetch('/external/api-keys/' + id + '/restore', { method: 'PUT', body: '{}' });
+    await taiKeys();
+  } catch (err) { alert(err.message); }
+}
+
+async function xoaHanKey(id, ten) {
+  if (!confirm(`Xóa hẳn key #${id} "${ten}"?\n\nHành động này KHÔNG thể hoàn tác. Key bị xóa vĩnh viễn khỏi hệ thống.`)) return;
+  try {
+    await apiFetch('/external/api-keys/' + id + '/xoa-han', { method: 'DELETE' });
     await taiKeys();
   } catch (err) { alert(err.message); }
 }

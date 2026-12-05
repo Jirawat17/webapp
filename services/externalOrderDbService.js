@@ -83,6 +83,18 @@ function xoaApiKey(id) {
   const { changes } = db().prepare('UPDATE external_api_keys SET active = 0 WHERE id = ?').run(id);
   return changes > 0;
 }
+function suaLabelApiKey(id, label) {
+  const { changes } = db().prepare('UPDATE external_api_keys SET label = ? WHERE id = ?').run(label, id);
+  return changes > 0;
+}
+function khoiPhucApiKey(id) {
+  const { changes } = db().prepare('UPDATE external_api_keys SET active = 1 WHERE id = ?').run(id);
+  return changes > 0;
+}
+function xoaHanApiKey(id) {
+  const { changes } = db().prepare('DELETE FROM external_api_keys WHERE id = ?').run(id);
+  return changes > 0;
+}
 
 // ─── Orders ────────────────────────────────────────────────────────────────
 
@@ -137,4 +149,4 @@ function layTatCaDonHangNgoai() {
   }));
 }
 
-module.exports = { taoApiKey, kiemTraApiKey, layApiKeys, xoaApiKey, datWebhookUrl, layWebhookUrlCuaDon, taoOrder, layOrder, layTatCaDonHangNgoai };
+module.exports = { taoApiKey, kiemTraApiKey, layApiKeys, xoaApiKey, suaLabelApiKey, khoiPhucApiKey, xoaHanApiKey, datWebhookUrl, layWebhookUrlCuaDon, taoOrder, layOrder, layTatCaDonHangNgoai };
