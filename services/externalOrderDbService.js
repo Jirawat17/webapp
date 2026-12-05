@@ -41,6 +41,7 @@ function db() {
     );
   `);
   try { _db.exec(`ALTER TABLE external_api_keys ADD COLUMN webhook_url TEXT`); } catch {}
+  try { _db.exec(`ALTER TABLE external_api_keys ADD COLUMN key_plain TEXT`); } catch {}
   return _db;
 }
 
@@ -50,8 +51,8 @@ function taoApiKey(label) {
   const plain = crypto.randomBytes(32).toString('hex');
   const hash = crypto.createHash('sha256').update(plain).digest('hex');
   db().prepare(
-    'INSERT INTO external_api_keys (label, key_hash, created_at) VALUES (?, ?, ?)'
-  ).run(label, hash, new Date().toISOString());
+    'INSERT INTO external_api_keys (label, key_hash, key_plain, created_at) VALUES (?, ?, ?, ?)'
+  ).run(label, hash, plain, new Date().toISOString());
   return plain;
 }
 
@@ -64,7 +65,7 @@ function kiemTraApiKey(plain) {
 }
 
 function layApiKeys() {
-  return db().prepare('SELECT id, label, active, created_at, last_used_at, webhook_url FROM external_api_keys ORDER BY id DESC').all();
+  return db().prepare('SELECT id, label, active, created_at, last_used_at, webhook_url, key_plain FROM external_api_keys ORDER BY id DESC').all();
 }
 
 function datWebhookUrl(id, url) {
