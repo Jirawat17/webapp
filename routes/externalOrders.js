@@ -77,6 +77,14 @@ router.delete('/api-keys/:id/xoa-han', requireExactRole('superadmin'), (req, res
   res.json({ ok: true });
 });
 
+router.post('/api-keys/:id/xoay', requireExactRole('superadmin'), (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID không hợp lệ' });
+  const plain = externalDb.xoayApiKey(id);
+  if (!plain) return res.status(404).json({ error: 'Không tìm thấy API key' });
+  res.json({ ok: true, key: plain });
+});
+
 router.put('/api-keys/:id/webhook', requireExactRole('superadmin'), (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID không hợp lệ' });
@@ -95,6 +103,10 @@ router.post('/orders', requireApiKey(), requireRateLimit(), async (req, res) => 
   if (!b.MA_KHACH_HANG && !b.TEN)
     return res.status(400).json({ error: 'Cần ít nhất MA_KHACH_HANG (mã/tên khách) hoặc TEN (tên người nhận)' });
 
+  const sttKeyNguoi = b.STT_Key ? String(b.STT_Key).trim() : null;
+  if (sttKeyNguoi && !/^[A-Za-z0-9_\-]{1,64}$/.test(sttKeyNguoi))
+    return res.status(400).json({ error: 'STT_Key chỉ được chứa chữ cái, số, dấu gạch ngang/dưới, tối đa 64 ký tự' });
+
   const truong = {
     MA_KHACH_HANG: b.MA_KHACH_HANG,
     SO_LUONG: Number(b.SO_LUONG),
@@ -107,7 +119,15 @@ router.post('/orders', requireApiKey(), requireRateLimit(), async (req, res) => 
     MA_ZIPCODE: b.MA_ZIPCODE, DIA_CHI_NUOC: b.DIA_CHI_NUOC,
   };
 
-  const sttKey = externalDb.taoOrder(truong, req.apiKey.id);
+  let sttKey;
+  try {
+    sttKey = externalDb.taoOrder(truong, req.apiKey.id, sttKeyNguoi);
+  } catch (err) {
+    if (err.message && err.message.includes('UNIQUE constraint failed')) {
+      return res.status(409).json({ error: `STT_Key "${sttKeyNguoi}" đã tồn tại — mỗi đơn phải có mã duy nhất` });
+    }
+    throw err;
+  }
   ghiLog({ nguoiDung: req.apiKey.label, vaiTro: 'api_external', hanhDong: 'TAO_DON_NGOAI', sttKey,
     chiTiet: { apiKeyId: req.apiKey.id, soLuong: truong.SO_LUONG } }).catch(() => {});
   res.status(201).json({ ok: true, sttKey });

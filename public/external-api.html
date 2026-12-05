@@ -59,6 +59,7 @@
         <p style="font-weight:600;margin:0 0 6px">Các trường khi tạo đơn</p>
         <table class="info-table">
           <tr><th>Trường</th><th>Bắt buộc</th><th>Mô tả</th></tr>
+          <tr><td>STT_Key</td><td></td><td>Mã đơn duy nhất do bạn tự sinh (A-Z, a-z, 0-9, - _; tối đa 64 ký tự). Nếu không gửi, hệ thống tự sinh mã EXT…</td></tr>
           <tr><td>SO_LUONG</td><td>✓</td><td>Số lượng (số nguyên dương)</td></tr>
           <tr><td>MA_KHACH_HANG</td><td>✓*</td><td>Mã / tên khách hàng (*cần ít nhất MA_KHACH_HANG hoặc TEN)</td></tr>
           <tr><td>TEN</td><td>✓*</td><td>Tên người nhận</td></tr>
@@ -115,6 +116,7 @@
   -H "X-API-Key: YOUR_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
+    "STT_Key": "YOUR-UNIQUE-ORDER-ID",
     "MA_KHACH_HANG": "Nguyen Van A",
     "SO_LUONG": 10,
     "LOAI": "Cap",
@@ -131,7 +133,8 @@
     "DIA_CHI_NUOC": "United States"
   }'
 
-# Response: { "ok": true, "sttKey": "EXTA1B2C3D4" }`;
+# Response: { "ok": true, "sttKey": "YOUR-UNIQUE-ORDER-ID" }
+# Nếu không gửi STT_Key, hệ thống tự sinh mã (vd: EXTA1B2C3D4)`;
 
   document.getElementById('ex-status').textContent =
 `curl ${base}/orders/EXTA1B2C3D4 \\
@@ -187,6 +190,7 @@ async function taiKeys() {
               : `<span style="color:var(--color-text-muted);font-size:0.8rem">Đã thu hồi</span>
                  <button class="btn-hanh-dong phu" data-id="${k.id}" onclick="khoiPhucKey(Number(this.dataset.id))">Khôi phục</button>`
             }
+            <button class="btn-hanh-dong phu" data-id="${k.id}" data-label="${escapeHtml(k.label)}" onclick="xoayKey(Number(this.dataset.id), this.dataset.label)">Tạo mới key</button>
             <button class="btn-hanh-dong phu" style="color:var(--color-primary)" data-id="${k.id}" data-label="${escapeHtml(k.label)}" onclick="xoaHanKey(Number(this.dataset.id), this.dataset.label)">Xóa</button>
           </td>
         </tr>`;
@@ -255,6 +259,15 @@ async function khoiPhucKey(id) {
   try {
     await apiFetch('/external/api-keys/' + id + '/restore', { method: 'PUT', body: '{}' });
     await taiKeys();
+  } catch (err) { alert(err.message); }
+}
+
+async function xoayKey(id, ten) {
+  if (!confirm(`Tạo API key mới cho team "${ten}" (key #${id})?\n\nKey cũ sẽ BỊ HỦY ngay lập tức — không thể dùng lại.`)) return;
+  try {
+    const r = await apiFetch('/external/api-keys/' + id + '/xoay', { method: 'POST', body: '{}' });
+    await taiKeys();
+    alert(`Đã tạo key mới cho team "${ten}" — key hiển thị trong bảng.`);
   } catch (err) { alert(err.message); }
 }
 

@@ -84,6 +84,12 @@ function xoaApiKey(id) {
   const { changes } = db().prepare('UPDATE external_api_keys SET active = 0 WHERE id = ?').run(id);
   return changes > 0;
 }
+function xoayApiKey(id) {
+  const plain = require('crypto').randomBytes(32).toString('hex');
+  const hash = require('crypto').createHash('sha256').update(plain).digest('hex');
+  const { changes } = db().prepare('UPDATE external_api_keys SET key_hash = ?, key_plain = ?, active = 1 WHERE id = ?').run(hash, plain, id);
+  return changes > 0 ? plain : null;
+}
 function suaLabelApiKey(id, label) {
   const { changes } = db().prepare('UPDATE external_api_keys SET label = ? WHERE id = ?').run(label, id);
   return changes > 0;
@@ -110,8 +116,8 @@ function taoSttKey() {
   return 'EXT' + crypto.randomBytes(4).toString('hex').toUpperCase();
 }
 
-function taoOrder(truong, apiKeyId) {
-  const sttKey = taoSttKey();
+function taoOrder(truong, apiKeyId, sttKeyNguoi) {
+  const sttKey = sttKeyNguoi || taoSttKey();
   const cols = ['stt_key', 'api_key_id', 'created_at', ...TRUONG_DON];
   const vals = [sttKey, apiKeyId, new Date().toISOString(), ...TRUONG_DON.map(f => truong[f] ?? null)];
   db().prepare(
@@ -150,4 +156,4 @@ function layTatCaDonHangNgoai() {
   }));
 }
 
-module.exports = { taoApiKey, kiemTraApiKey, layApiKeys, xoaApiKey, suaLabelApiKey, khoiPhucApiKey, xoaHanApiKey, datWebhookUrl, layWebhookUrlCuaDon, taoOrder, layOrder, layTatCaDonHangNgoai };
+module.exports = { taoApiKey, kiemTraApiKey, layApiKeys, xoaApiKey, xoayApiKey, suaLabelApiKey, khoiPhucApiKey, xoaHanApiKey, datWebhookUrl, layWebhookUrlCuaDon, taoOrder, layOrder, layTatCaDonHangNgoai };
