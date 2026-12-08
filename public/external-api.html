@@ -161,7 +161,7 @@ async function taiKeys() {
       bang.innerHTML = '<tr><td colspan="5" style="color:var(--color-text-muted)">Chưa có API key nào</td></tr>';
       return;
     }
-    bang.innerHTML = `<tr><th>ID</th><th>Tên team</th><th>API Key</th><th>Webhook URL</th><th>Dùng lần cuối</th><th>Hành động</th></tr>` +
+    bang.innerHTML = `<tr><th style="width:48px">ID</th><th>Tên team</th><th>API Key</th><th>Webhook URL</th><th style="width:120px">Dùng lần cuối</th><th>Hành động</th></tr>` +
       list.map(k => {
         const keyCell = k.key_plain
           ? `<div class="key-cell">
@@ -179,9 +179,9 @@ async function taiKeys() {
             <button class="btn-hanh-dong phu" style="padding:1px 6px;font-size:0.72rem;margin-left:4px" data-id="${k.id}" data-label="${escapeHtml(k.label)}" onclick="suaTen(Number(this.dataset.id), this.dataset.label)">Sửa</button>
           </td>
           <td>${keyCell}</td>
-          <td style="font-size:0.8rem;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-            ${k.webhook_url ? `<span title="${escapeHtml(k.webhook_url)}">${escapeHtml(k.webhook_url.replace(/^https?:\/\//, '').slice(0, 30))}${k.webhook_url.length > 36 ? '…' : ''}</span>` : '<span style="color:var(--color-text-muted)">—</span>'}
-            <button class="btn-hanh-dong phu" style="padding:1px 6px;font-size:0.72rem;margin-left:4px" data-id="${k.id}" data-url="${escapeHtml(k.webhook_url || '')}" onclick="datWebhook(Number(this.dataset.id), this.dataset.url)">Sửa</button>
+          <td style="font-size:0.8rem;min-width:220px;word-break:break-all">
+            ${k.webhook_url ? `<span style="color:var(--color-text)">${escapeHtml(k.webhook_url)}</span>` : '<span style="color:var(--color-text-muted)">—</span>'}
+            <button class="btn-hanh-dong phu" style="padding:1px 6px;font-size:0.72rem;margin-left:4px;white-space:nowrap" data-id="${k.id}" data-url="${escapeHtml(k.webhook_url || '')}" onclick="datWebhook(Number(this.dataset.id), this.dataset.url)">Sửa</button>
           </td>
           <td>${k.last_used_at ? new Date(k.last_used_at).toLocaleString('vi-VN') : '—'}</td>
           <td style="white-space:nowrap;display:flex;gap:4px;flex-wrap:wrap">
