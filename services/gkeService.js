@@ -505,9 +505,9 @@ function thongTinNguoiNhan(donHang) {
     full_name: String(donHang.TEN || '').replace(/[,/’]/g, ' ').replace(/  +/g, ' ').trim(),
     phone: donHang.SDT || SDT_MAC_DINH_KHI_THIEU,
     country: maQuocGia(donHang.DIA_CHI_NUOC),
-    postcode: donHang.MA_ZIPCODE || '',
-    province: donHang.DIA_CHI_BANG || '',
-    city: donHang.DIA_CHI_TEN_TP || '',
+    postcode: String(donHang.MA_ZIPCODE || '').trim().replace(/^(\d{5})-\d{4}$/, '$1'),
+    province: String(donHang.DIA_CHI_BANG || '').trim(),
+    city: String(donHang.DIA_CHI_TEN_TP || '').trim(),
     address: diaChiGuiGke(donHang),
   };
 }
