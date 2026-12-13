@@ -7,7 +7,7 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') }
 const path = require('path');
 const fs = require('fs');
 const { google } = require('googleapis');
-const { getAuthClient } = require('../config/googleClients');
+const { getDriveAuthClient } = require('../config/googleClients');
 
 const DRIVE_FOLDER_ID = process.env.DRIVE_CREDENTIALS_FOLDER_ID;
 const BASE = path.join(__dirname, '..');
@@ -57,7 +57,7 @@ async function main() {
   }
 
   console.log('⏳ Kết nối Google Drive...');
-  const auth = await getAuthClient();
+  const auth = getDriveAuthClient();
   const drive = google.drive({ version: 'v3', auth });
 
   const r1 = await uploadFile(drive, '.env', fs.readFileSync(envPath, 'utf8'), 'text/plain');

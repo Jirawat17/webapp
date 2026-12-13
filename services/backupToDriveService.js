@@ -6,7 +6,7 @@ const path = require('path');
 const fs = require('fs');
 const { google } = require('googleapis');
 const Database = require('better-sqlite3');
-const { getAuthClient } = require('../config/googleClients');
+const { getDriveAuthClient } = require('../config/googleClients');
 
 const DRIVE_FOLDER_ID = process.env.DRIVE_CREDENTIALS_FOLDER_ID;
 const DATA_DIR = path.join(__dirname, '..', 'data');
@@ -69,7 +69,7 @@ async function chayBackupDrive() {
 
   let auth;
   try {
-    auth = await getAuthClient();
+    auth = getDriveAuthClient();
   } catch (err) {
     console.error('[backup-drive] Lỗi xác thực:', err.message);
     return;
