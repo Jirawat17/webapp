@@ -151,6 +151,7 @@ fs.mkdirSync(path.dirname(DUONG_DAN_DB), { recursive: true });
 
 const db = new Database(DUONG_DAN_DB);
 db.pragma('journal_mode = WAL');
+db.pragma('cache_size = -20480');
 
 db.exec(`CREATE TABLE IF NOT EXISTS trang_thai_don (
   stt_key TEXT PRIMARY KEY,
@@ -175,8 +176,9 @@ for (const cot of CAC_COT) {
 // báo đủ (người dùng chốt). Mốc chỉ được ghi CÙNG GIAO DỊCH với lần ghi đó (ghiCanhBaoTinhTrang) — ghi lỗi thì lần sau vẫn là "lần đầu".
 db.exec(`CREATE TABLE IF NOT EXISTS meta_he_thong (khoa TEXT PRIMARY KEY, gia_tri TEXT NOT NULL DEFAULT '')`);
 const KHOA_MOC_CANH_BAO_TT = 'CANH_BAO_TT_DA_KHOI_TAO';
+const cauDaKhoiTaoCanhBao = db.prepare(`SELECT 1 FROM meta_he_thong WHERE khoa = ?`);
 function daKhoiTaoCanhBaoTinhTrang() {
-  return !!db.prepare(`SELECT 1 FROM meta_he_thong WHERE khoa = ?`).get(KHOA_MOC_CANH_BAO_TT);
+  return !!cauDaKhoiTaoCanhBao.get(KHOA_MOC_CANH_BAO_TT);
 }
 const ghiCanhBaoTinhTrang = db.transaction((ds, ghiMocKhoiTao) => {
   ds.forEach(([sttKey, updates]) => ghiDe(sttKey, updates));
@@ -235,6 +237,8 @@ function layTheoKey(sttKey) {
 
 // STT_Key các đơn đang dùng chung tracking của keyTra (DonNhieuAo) — trackingAutoService.js#capNhatTrangThaiTrackingChoDon (15/10/2026).
 db.exec(`CREATE INDEX IF NOT EXISTS idx_tracking_chung_cua ON trang_thai_don (TRACKING_CHUNG_CUA)`); // tra mỗi đơn của lượt quét tracking
+db.exec(`CREATE INDEX IF NOT EXISTS idx_tt_xuong ON trang_thai_don(XUONG)`);
+db.exec(`CREATE INDEX IF NOT EXISTS idx_tt_thoi_gian_doi ON trang_thai_don(THOI_GIAN_DOI_TRANG_THAI)`);
 const cauKeyDungChungTracking = db.prepare(`SELECT stt_key FROM trang_thai_don WHERE TRACKING_CHUNG_CUA = ?`);
 const dsKeyDungChungTracking = keyTra => cauKeyDungChungTracking.all(chuanHoaKey(keyTra)).map(r => r.stt_key);
 
@@ -383,8 +387,9 @@ const ghiDeNhieu = db.transaction(ds => ds.forEach(([sttKey, updates]) => ghiDe(
 // Settings, xem services/caiDatDbService.js#layDanhSachXuong/routes/orders.js). demTheoXuong() dùng để
 // CHẶN xoá 1 Xưởng còn đơn đang gán (an toàn hơn xoá liều); doiTenXuongHangLoat() cascade đổi tên để
 // đơn không bị "mất kết nối" với Xưởng sau khi đổi tên (đã xác nhận với người dùng).
+const cauDemTheoXuong = db.prepare(`SELECT COUNT(*) AS c FROM trang_thai_don WHERE XUONG = ?`);
 function demTheoXuong(xuong) {
-  return db.prepare(`SELECT COUNT(*) AS c FROM trang_thai_don WHERE XUONG = ?`).get(xuong).c;
+  return cauDemTheoXuong.get(xuong).c;
 }
 // Mọi stt_key thuộc các Xưởng cho trước (03/10/2026, thư viện "Tìm ảnh"): phạm vi của admin lấy 1 lần cho cả yêu cầu thay vì
 // layTheoKey từng mã (~16µs/mã — tìm kiếm của admin Xưởng nhỏ phải xét cả thư viện). Cùng điều kiện với orderService#phamViDon:
@@ -398,9 +403,9 @@ function doiTenXuongHangLoat(tenCu, tenMoi) {
 }
 
 // Đơn có trạng thái đổi từ mốc `tu` (chuỗi ISO giờ VN như thoiGianVNISOString) — menu QC "Đơn hàng vừa cập nhật trạng thái".
+const cauLayDonDoiTrangThaiTu = db.prepare(`SELECT stt_key, ${DS_COT_SELECT} FROM trang_thai_don WHERE THOI_GIAN_DOI_TRANG_THAI >= ? ORDER BY THOI_GIAN_DOI_TRANG_THAI DESC`);
 function layDonDoiTrangThaiTu(tu) {
-  return db.prepare(`SELECT stt_key, ${DS_COT_SELECT} FROM trang_thai_don WHERE THOI_GIAN_DOI_TRANG_THAI >= ? ORDER BY THOI_GIAN_DOI_TRANG_THAI DESC`)
-    .all(tu).map(({ stt_key, ...r }) => ({ STT_Key: stt_key, ...apDungMacDinhThat(r) }));
+  return cauLayDonDoiTrangThaiTu.all(tu).map(({ stt_key, ...r }) => ({ STT_Key: stt_key, ...apDungMacDinhThat(r) }));
 }
 
 module.exports = { CAC_COT, RONG_MAC_DINH, layTheoKey, layTatCa, dsKeyDungChungTracking, ghiDe, ghiDeNhieu, daKhoiTaoCanhBaoTinhTrang, ghiCanhBaoTinhTrang, demTheoXuong, dsKeyTheoXuong, doiTenXuongHangLoat, layDonDoiTrangThaiTu, layLichSuDoiTrangThaiTu, idLichSuDoiMoiNhat };

@@ -26,7 +26,7 @@ router.get('/', (req, res) => {
     );
   } catch (e) {
     console.error('[changelog] git log lỗi:', e.message);
-    return res.status(500).json({ loi: 'Không đọc được git log' });
+    return res.json([]);
   }
 
   // Mỗi commit kết thúc bằng \x1E (record separator)

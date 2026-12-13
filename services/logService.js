@@ -55,7 +55,7 @@ async function layLichSuTheoDon(sttKey, nguoiXem) {
   // Lịch sử thay đổi của đơn — superadmin + admin xem được (admin bổ sung 01/12/2026, theo yêu cầu người dùng).
   // Chi tiết đơn (routes/orders.js), tra cứu QR (routes/qr.js), chatbot (routes/chatbot.js). Vai trò khác nhận mảng rỗng.
   if (!['superadmin', 'admin'].includes(vaiTro)) return [];
-  const rows = nhatKyDbService.layTatCaLichSuHoatDong();
+  const rows = nhatKyDbService.layHoatDongHoaDon(sttKey);
   const duocThayGioiHan = VAI_TRO_THAY_GIOI_HAN_THU.includes(vaiTro);
   const coDon = r => (r.STT_Key === sttKey
     || (!r.STT_Key && r.ChiTiet.includes(JSON.stringify(sttKey)) && (docChiTiet(r.ChiTiet).sttKeys || []).includes(sttKey)))
@@ -85,9 +85,9 @@ async function ghiNhatKyQuetHangLoat({ nguoiQuet, tenKichBan, sttKey, trangThaiC
 // gioiHan chặn trần 50 để không dội quá nhiều dữ liệu vào 1 câu trả lời.
 // locDon: như layHoatDongCuaToi — chỉ giữ dòng gắn với đơn trong phạm vi Xưởng người hỏi (29/09/2026).
 async function layHoatDongGanDay({ nguoiDung, hanhDong, gioiHan = 20, locDon = null } = {}) {
-  const rows = nhatKyDbService.layTatCaLichSuHoatDong();
-  let list = rows;
-  if (nguoiDung) list = list.filter(r => r.NguoiDung === nguoiDung);
+  let list = nguoiDung
+    ? nhatKyDbService.layHoatDongNguoiDung(nguoiDung)
+    : nhatKyDbService.layTatCaLichSuHoatDong();
   if (hanhDong) list = list.filter(r => r.HanhDong === hanhDong);
   if (locDon) list = list.filter(r => locDon(r.STT_Key));
   return list
@@ -121,10 +121,8 @@ const HANH_DONG_CO_THE_DOI_TRANG_THAI = [
 
 async function layLichSuChuyenSangTrangThai(trangThaiDich) {
   const dsTrangThaiDich = Array.isArray(trangThaiDich) ? trangThaiDich : [trangThaiDich];
-  const rows = nhatKyDbService.layTatCaLichSuHoatDong();
   const ketQua = [];
-  for (const r of rows) {
-    if (!HANH_DONG_CO_THE_DOI_TRANG_THAI.includes(r.HanhDong)) continue;
+  for (const r of nhatKyDbService.layHoatDongTheoLoai(HANH_DONG_CO_THE_DOI_TRANG_THAI)) {
     let chiTiet;
     try { chiTiet = JSON.parse(r.ChiTiet); } catch (e) { continue; } // ChiTiet không phải JSON hợp lệ — bỏ qua dòng này
     const sang = chiTiet && (chiTiet.sang || chiTiet.TRANG_THAI_XUONG);
@@ -174,8 +172,8 @@ function trongKhoangThoiGian(isoThoiGian, tuNgay, denNgay) {
 // locDon (tuỳ chọn, 29/09/2026): hàm (sttKey) -> boolean — admin xem hoạt động người KHÁC chỉ thấy việc trên đơn
 // thuộc Xưởng mình (orderService.phamViDon); dòng không gắn đơn nào cũng bị ẩn khi có locDon.
 async function layHoatDongCuaToi({ nguoiDung, tuNgay, denNgay, nguoiXem, locDon = null }) {
-  const rows = nhatKyDbService.layTatCaLichSuHoatDong();
-  const cuaToi = rows.filter(r => r.NguoiDung === nguoiDung && trongKhoangThoiGian(r.ThoiGian, tuNgay, denNgay)
+  const rows = nhatKyDbService.layHoatDongNguoiDung(nguoiDung);
+  const cuaToi = rows.filter(r => trongKhoangThoiGian(r.ThoiGian, tuNgay, denNgay)
     && (!locDon || locDon(r.STT_Key)));
   const { quet, doiTrangThai, uploadAnh, quetBiTuChoi, truKhoPhoi } = phanLoaiHoatDong(cuaToi);
 
@@ -280,7 +278,7 @@ const soNgay = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)
 const tuNgaySo = n => new Date(n * MOT_NGAY_MS).toISOString().slice(0, 10);
 function bieuDoHoatDongNhom({ dsNguoi, tuNgay, denNgay, locDon = null, bayGio = new Date() }) {
   const theoTen = new Map(dsNguoi.map(n => [n.ten, []]));
-  for (const r of nhatKyDbService.layTatCaLichSuHoatDong()) {
+  for (const r of nhatKyDbService.layHoatDongNhomNguoi(dsNguoi.map(n => n.ten))) {
     const ds = theoTen.get(r.NguoiDung);
     if (ds && trongKhoangThoiGian(r.ThoiGian, tuNgay, denNgay) && (!locDon || locDon(r.STT_Key))) ds.push(r);
   }

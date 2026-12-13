@@ -21,6 +21,7 @@ fs.mkdirSync(path.dirname(DUONG_DAN_DB), { recursive: true });
 
 const db = new Database(DUONG_DAN_DB);
 db.pragma('journal_mode = WAL');
+db.pragma('cache_size = -20480');
 
 // ---------- LichSuHoatDong — nhật ký hoạt động chung (khối lượng lớn nhất trong 3 tab) ----------
 db.exec(`CREATE TABLE IF NOT EXISTS lich_su_hoat_dong (
@@ -56,6 +57,25 @@ const ghiNhieuLichSuHoatDong = db.transaction(dsDong => dsDong.forEach(d => cauG
 const cauLayTatCaLichSuHoatDong = db.prepare(`SELECT ThoiGian, NguoiDung, VaiTro, HanhDong, STT_Key, ChiTiet FROM lich_su_hoat_dong`);
 function layTatCaLichSuHoatDong() {
   return cauLayTatCaLichSuHoatDong.all();
+}
+
+// Targeted queries — dùng index thay vì full scan; được logService gọi trực tiếp
+const cauLayHoatDongHoaDon = db.prepare(`SELECT ThoiGian, NguoiDung, VaiTro, HanhDong, STT_Key, ChiTiet FROM lich_su_hoat_dong WHERE STT_Key = ? ORDER BY id ASC`);
+const cauLayBatchEntries = db.prepare(`SELECT ThoiGian, NguoiDung, VaiTro, HanhDong, STT_Key, ChiTiet FROM lich_su_hoat_dong WHERE STT_Key = '' ORDER BY id ASC`);
+const cauLayHoatDongNguoiDung = db.prepare(`SELECT ThoiGian, NguoiDung, VaiTro, HanhDong, STT_Key, ChiTiet FROM lich_su_hoat_dong WHERE NguoiDung = ? ORDER BY id ASC`);
+function layHoatDongHoaDon(sttKey) {
+  return [...cauLayHoatDongHoaDon.all(sttKey), ...cauLayBatchEntries.all()];
+}
+function layHoatDongNguoiDung(nguoiDung) {
+  return cauLayHoatDongNguoiDung.all(nguoiDung);
+}
+function layHoatDongNhomNguoi(dsTen) {
+  if (!dsTen.length) return [];
+  return db.prepare(`SELECT ThoiGian, NguoiDung, VaiTro, HanhDong, STT_Key, ChiTiet FROM lich_su_hoat_dong WHERE NguoiDung IN (${dsTen.map(() => '?').join(',')}) ORDER BY id ASC`).all(...dsTen);
+}
+function layHoatDongTheoLoai(dsHanhDong) {
+  if (!dsHanhDong.length) return [];
+  return db.prepare(`SELECT ThoiGian, NguoiDung, VaiTro, HanhDong, STT_Key, ChiTiet FROM lich_su_hoat_dong WHERE HanhDong IN (${dsHanhDong.map(() => '?').join(',')}) ORDER BY id ASC`).all(...dsHanhDong);
 }
 
 // Xoá SẠCH lịch sử của 1 đơn — dùng cho nút "Xoá dữ liệu đơn hàng" (CHỈ superadmin, bổ sung 20/09/2026,
@@ -689,6 +709,7 @@ module.exports = {
   taoKinhNghiem, suaKinhNghiem, doiTrangThaiKinhNghiem, layKinhNghiemTheoId, layDanhSachKinhNghiem, layKinhNghiemApDung, tangSoLanDungKinhNghiem, giuQuyenAutoQc, ketThucAutoQc, layTatCaAutoQc, donDepAutoQcDangChay,
   ghiNhieuDongBoSheetSeller, layNhatKyDongBoSheetSeller, layLoiDongBoDangCho, dsKeySoMuiLoiDangCho, layDongBoGanNhat, xoaDongBoSheetSellerTheoDon,
   ghiLichSuHoatDong, ghiNhieuLichSuHoatDong, layTatCaLichSuHoatDong, xoaLichSuHoatDongTheoDon,
+  layHoatDongHoaDon, layHoatDongNguoiDung, layHoatDongNhomNguoi, layHoatDongTheoLoai,
   ghiNhatKyQuetHangLoat, xoaNhatKyQuetHangLoatTheoDon,
   ghiLogsTracking, layTatCaLogsTracking, xoaLogsTrackingTheoDon,
 };
