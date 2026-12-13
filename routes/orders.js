@@ -213,37 +213,27 @@ router.get('/', async (req, res) => {
   const _t1 = Date.now();
   let list = orderService.filterForRole(rows, req.session.user);
 
-  // Gắn CanhBao/TenKhachHang SỚM (trước khi lọc/sắp xếp) — cần có CanhBao để lọc theo "canhBao" và
-  // sắp theo "canh_bao" bên dưới; đọc dữ liệu để gắn không phụ thuộc số dòng còn lại sau lọc nên
-  // gắn sớm hay muộn cũng cùng 1 chi phí, không tốn thêm gì.
-  list = await lamGiauDon(list, donNhieuAoService.xayDungBanDoNhom(rows), req.session.user);
-  const _t2 = Date.now();
-  // Lọc DonNhieuAo (bổ sung 26/09/2026): '1' = chỉ đơn thuộc nhóm, '0' = chỉ đơn lẻ.
-  if (req.query.donNhieuAo === '1' || req.query.donNhieuAo === '0') list = list.filter(r => !!r.NhomNhieuAo === (req.query.donNhieuAo === '1'));
-  // Đã mua Tracking (29/09/2026): 'YES'/'NO' — cột DA_MUA_TRACKING (quy tắc ở orderService.js#tinhDaMuaTracking).
-  if (req.query.daMuaTracking === 'YES' || req.query.daMuaTracking === 'NO') list = list.filter(r => r.DA_MUA_TRACKING === req.query.daMuaTracking);
-
   const {
     trangThai, trangThaiPhoi, trangThaiVeFile, kh, tuNgay, denNgay,
     loai, kichThuoc, mauSac, hangVanChuyen, quocGiaTracking, tinhTrang, canhBao, xuong, uuTien, sapXep, hangLoat, nguoiVanHanh,
     canVeFile, nguoiVeFile, timDonHangLoat,
   } = req.query;
+
+  // Nhóm 1: lọc theo field gốc (Sheets/SQLite) TRƯỚC lamGiauDon — thu hẹp đầu vào để lamGiauDon (O(n)
+  // object spread + tính toán trên từng đơn) chỉ chạy trên tập đã lọc. Nhóm 2 bên dưới lọc SAU vì
+  // cần field tính toán từ lamGiauDon (CanhBao, NguoiVanHanh, NguoiVeFile, DonUuTien, NhomNhieuAo, SoMuiChi).
+  // Đã mua Tracking (29/09/2026): 'YES'/'NO' — cột DA_MUA_TRACKING (quy tắc ở orderService.js#tinhDaMuaTracking).
+  if (req.query.daMuaTracking === 'YES' || req.query.daMuaTracking === 'NO') list = list.filter(r => r.DA_MUA_TRACKING === req.query.daMuaTracking);
   if (trangThai) list = list.filter(r => khopGiaTriLoc(r.TRANG_THAI_XUONG, trangThai));
   const nhomTongQuat = Object.hasOwn(NHOM_LOC_TONG_QUAT, req.query.tongQuat) && NHOM_LOC_TONG_QUAT[req.query.tongQuat];
   if (nhomTongQuat) list = list.filter(r => nhomTongQuat.includes(r.TRANG_THAI_XUONG));
   if (trangThaiPhoi) list = list.filter(r => khopGiaTriLoc(r.TRANG_THAI_PHOI, trangThaiPhoi));
   if (trangThaiVeFile) list = list.filter(r => khopGiaTriLoc(r.TRANG_THAI_VE_FILE, trangThaiVeFile));
-  // "Đơn của tôi" (admin) — lọc còn đúng 1 người sản xuất đang vận hành. NguoiVanHanh là trường TÍNH
-  // TOÁN (gắn ở lamGiauDon() phía trên, không phải cột thật) nên phải lọc SAU khi đã gắn xong. An
-  // toàn với san_xuat dù truyền tham số này: locDonDangChayMayTheoNguoiVanHanh() luôn chạy SAU CÙNG,
-  // vẫn giới hạn san_xuat chỉ thấy đơn "Đang chạy máy" của chính họ bất kể nguoiVanHanh là gì.
-  if (nguoiVanHanh) list = list.filter(r => r.NguoiVanHanh === nguoiVanHanh);
   // "Đơn của tôi (Vẽ file)" — cần vẽ file = "Chưa vẽ file", KỂ CẢ đơn "Chưa in mã" (28/09/2026, theo yêu cầu người
   // dùng: vẽ file độc lập với in mã — trước đây loại đơn "Chưa in mã") và đơn LỖI SẢN XUẤT CẦN LÀM LẠI. Không cần
   // cờ "chưa ai nhận" riêng (xem docs/superpowers/specs/2026-09-08-trang-thai-dang-ve-file-design.md) — từ khi có
   // "Đang vẽ file", "Chưa vẽ file" tự nó đã luôn đúng nghĩa "chưa ai nhận".
   if (canVeFile) list = list.filter(r => r.TRANG_THAI_VE_FILE === 'Chưa vẽ file');
-  if (nguoiVeFile) list = list.filter(r => r.NguoiVeFile === nguoiVeFile);
   if (loai) list = list.filter(r => r.LOAI === loai);
   // Nhóm hàng (29/09/2026): '1' Quần áo / '2' Không phải quần áo / 'CHUA' Chưa phân loại — xem services/nhomHangService.js.
   if (['1', '2', 'CHUA'].includes(req.query.nhomHang)) list = list.filter(r => nhomHangService.nhomHangCuaLoai(r.LOAI) === req.query.nhomHang);
@@ -255,25 +245,12 @@ router.get('/', async (req, res) => {
   // kichThuoc/mauSac/hangVanChuyen ở trên.
   if (quocGiaTracking) list = list.filter(r => r.QUOC_GIA_TRACKING === quocGiaTracking);
   if (tinhTrang) list = list.filter(r => r.TINH_TRANG === tinhTrang);
-  // Số mũi chỉ (07/10/2026): soMui=CHUA|CO|KHONG_DOC, soMuiTu/soMuiDen = khoảng (tính cả 2 đầu; "> 50.000" = soMuiTu 50001).
-  // Chỉ vai trò được xem số mũi; vai trò khác gửi lên thì bỏ qua (trường SoMuiChi không được gắn cho họ).
-  if (VAI_TRO_SUA_SO_MUI.includes(req.session.user.vaiTro)) {
-    if (['CHUA', 'CO', 'KHONG_DOC'].includes(req.query.soMui)) list = list.filter(r => r.SoMuiChiTrangThai === req.query.soMui);
-    const soNguyen = v => (/^\d+$/.test(String(v || '')) ? Number(v) : null);
-    const tu = soNguyen(req.query.soMuiTu), den = soNguyen(req.query.soMuiDen);
-    if (tu !== null || den !== null) list = list.filter(r => r.SoMuiChi !== null && r.SoMuiChi !== undefined && (tu === null || r.SoMuiChi >= tu) && (den === null || r.SoMuiChi <= den));
-  }
-  if (canhBao) list = list.filter(r => r.CanhBao === canhBao);
-  // Lọc theo Xưởng/Ưu tiên (bổ sung 13/09/2026, theo yêu cầu người dùng — chỉ hiện ô lọc này ở giao
-  // diện cho admin, xem public/orders.html) — KHÔNG cần chặn riêng ở đây cho vai trò khác: san_xuat/
-  // ve_file đã bị filterForRole/locTheoXuong lọc CÒN ĐÚNG các Xưởng của họ từ dòng 141 (TRƯỚC bộ lọc
-  // này), nên dù lỡ tự truyền xuong=X qua URL cũng chỉ có thể thu hẹp thêm (hoặc về rỗng), không lộ
-  // thêm dữ liệu nào ngoài phạm vi đã được phép xem. DON_UU_TIEN vốn đã hiển thị công khai cho mọi vai
-  // trò (viền đỏ + badge, xem lamGiauDon()) nên lọc theo nó cũng không lộ thông tin gì mới.
-  // '__CHUA_GAN__' — lọc riêng đơn CHƯA được gán Xưởng (không phải 1 giá trị Xưởng thật).
+  // Lọc theo Xưởng (bổ sung 13/09/2026, theo yêu cầu người dùng — chỉ hiện ô lọc này ở giao diện cho admin,
+  // xem public/orders.html) — KHÔNG cần chặn riêng ở đây cho vai trò khác: san_xuat/ve_file đã bị
+  // filterForRole/locTheoXuong lọc CÒN ĐÚNG các Xưởng của họ (TRƯỚC bộ lọc này), nên dù lỡ tự truyền
+  // xuong=X qua URL cũng chỉ có thể thu hẹp thêm (hoặc về rỗng), không lộ thêm dữ liệu nào ngoài phạm vi
+  // đã được phép xem. '__CHUA_GAN__' — lọc riêng đơn CHƯA được gán Xưởng (không phải 1 giá trị Xưởng thật).
   if (xuong) list = list.filter(r => (xuong === '__CHUA_GAN__' ? !r.XUONG : r.XUONG === xuong));
-  // uuTien: '1' = chỉ đơn ưu tiên, '0' = chỉ đơn thường (DonUuTien là field TÍNH TOÁN, gắn ở lamGiauDon()).
-  if (uuTien === '1' || uuTien === '0') list = list.filter(r => r.DonUuTien === (uuTien === '1'));
   if (hangLoat) list = list.filter(r => !!r.NHOM_HANG_LOAT);
   // Tìm theo TÊN "Đơn hàng loạt" ĐÃ XÁC NHẬN (khác hangLoat= ở trên — đó là nhóm TỰ ĐỘNG đề xuất, xem
   // services/donHangLoatService.js) — đổi từ lọc đúng 1 mã sang tìm khớp chuỗi con trong tên
@@ -317,6 +294,32 @@ router.get('/', async (req, res) => {
       return true;
     });
   }
+
+  // Làm giàu — chạy trên tập đã lọc xong nhóm 1.
+  list = await lamGiauDon(list, donNhieuAoService.xayDungBanDoNhom(rows), req.session.user);
+  const _t2 = Date.now();
+
+  // Nhóm 2: lọc field tính toán (cần lamGiauDon chạy xong).
+  // Lọc DonNhieuAo (bổ sung 26/09/2026): '1' = chỉ đơn thuộc nhóm, '0' = chỉ đơn lẻ.
+  if (req.query.donNhieuAo === '1' || req.query.donNhieuAo === '0') list = list.filter(r => !!r.NhomNhieuAo === (req.query.donNhieuAo === '1'));
+  // "Đơn của tôi" (admin) — lọc còn đúng 1 người sản xuất đang vận hành. NguoiVanHanh là trường TÍNH
+  // TOÁN (gắn ở lamGiauDon() phía trên, không phải cột thật) nên phải lọc SAU khi đã gắn xong. An
+  // toàn với san_xuat dù truyền tham số này: locDonDangChayMayTheoNguoiVanHanh() luôn chạy SAU CÙNG,
+  // vẫn giới hạn san_xuat chỉ thấy đơn "Đang chạy máy" của chính họ bất kể nguoiVanHanh là gì.
+  if (nguoiVanHanh) list = list.filter(r => r.NguoiVanHanh === nguoiVanHanh);
+  if (nguoiVeFile) list = list.filter(r => r.NguoiVeFile === nguoiVeFile);
+  // Số mũi chỉ (07/10/2026): soMui=CHUA|CO|KHONG_DOC, soMuiTu/soMuiDen = khoảng (tính cả 2 đầu; "> 50.000" = soMuiTu 50001).
+  // Chỉ vai trò được xem số mũi; vai trò khác gửi lên thì bỏ qua (trường SoMuiChi không được gắn cho họ).
+  if (VAI_TRO_SUA_SO_MUI.includes(req.session.user.vaiTro)) {
+    if (['CHUA', 'CO', 'KHONG_DOC'].includes(req.query.soMui)) list = list.filter(r => r.SoMuiChiTrangThai === req.query.soMui);
+    const soNguyen = v => (/^\d+$/.test(String(v || '')) ? Number(v) : null);
+    const tu = soNguyen(req.query.soMuiTu), den = soNguyen(req.query.soMuiDen);
+    if (tu !== null || den !== null) list = list.filter(r => r.SoMuiChi !== null && r.SoMuiChi !== undefined && (tu === null || r.SoMuiChi >= tu) && (den === null || r.SoMuiChi <= den));
+  }
+  if (canhBao) list = list.filter(r => r.CanhBao === canhBao);
+  // DON_UU_TIEN hiển thị công khai cho mọi vai trò (viền đỏ + badge) nên lọc theo nó không lộ thông tin mới.
+  // DonUuTien là field TÍNH TOÁN, gắn ở lamGiauDon().
+  if (uuTien === '1' || uuTien === '0') list = list.filter(r => r.DonUuTien === (uuTien === '1'));
 
   list = sapXepDon(list, sapXep);
   // Trả cả XUONG cho admin (29/09/2026, theo yêu cầu người dùng — trước đó ẩn qua orderService.anXuongVoiAdmin):

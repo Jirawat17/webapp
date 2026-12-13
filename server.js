@@ -20,6 +20,7 @@ app.use('/api/ping', (req, res, next) => { req._tVaoPing = performance.now(); ne
 // nhận hết ảnh (= đoạn Cloudflare -> máy chủ ở nhà, nếu Cloudflare đã nhận đủ ảnh rồi mới chuyển tiếp; nếu chuyển tiếp dần thì gồm cả đoạn
 // điện thoại -> Cloudflare).
 app.use('/api/photos/upload', (req, res, next) => { req._tVaoUpload = performance.now(); next(); });
+app.use(require('compression')());
 app.use(express.json());
 // Phiên lưu SQLite (16/10/2026) — khởi động lại máy chủ không còn đăng xuất mọi người (xem services/phienStore.js).
 const { PhienSqliteStore, donPhienHetHan } = require('./services/phienStore');
