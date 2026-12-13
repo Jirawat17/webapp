@@ -65,7 +65,20 @@ function batDauLamMoiNen() {
 async function getAll({ docThat = false, ttlMs = TUOI_DU_MOI_MS } = {}) {
   if (!docThat && _mergedCache && Date.now() - _mergedCache.ts < MERGED_CACHE_TTL_MS)
     return { headers: _mergedCache.headers, rows: _mergedCache.rows.slice() };
-  const { headers, rows: rowsSheet } = docThat ? await docSheetThat() : await readTabCached(TAB, ttlMs);
+  let sheetsResult;
+  try {
+    sheetsResult = docThat ? await docSheetThat() : await readTabCached(TAB, ttlMs);
+  } catch (err) {
+    // Sheets lỗi/timeout — dùng bản cache cũ thay vì chặn caller (upload ảnh, kiểm tra QR...).
+    // An toàn vì update() luôn đọc lại cột SQLite mới nhất qua trangThaiDbService.layTheoKey trước khi ghi.
+    if (!docThat && _mergedCache) {
+      console.warn('[Orders] getAll() Sheets lỗi, dùng bản cache cũ (' + Math.round((Date.now() - _mergedCache.ts) / 1000) + 's):', tomTatLoi(err));
+      _mergedCache.ts = Date.now(); // throttle retry: 5s tiếp theo đọc từ _mergedCache, không hammer lại Sheets
+      return { headers: _mergedCache.headers, rows: _mergedCache.rows.slice() };
+    }
+    throw err;
+  }
+  const { headers, rows: rowsSheet } = sheetsResult;
   // Gộp đơn từ External API vào cùng danh sách Sheet (01/12/2026)
   const rowsNgoai = (() => { try { return require('./externalOrderDbService').layTatCaDonHangNgoai(); } catch (err) { console.error('[Orders] Lỗi đọc đơn ngoài:', err.message); return []; } })();
   const rows = [...rowsSheet, ...rowsNgoai];
