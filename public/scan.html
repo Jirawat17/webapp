@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Quét QR — Xưởng Thêu</title>
-<link rel="stylesheet" href="/css/style.css?v=116">
+<link rel="stylesheet" href="/css/style.css?v=115">
 <script src="/js/theme.js?v=104"></script>
 <style>
 /* Tự ẩn header khi cuộn xuống, hiện lại khi cuộn lên — chỉ áp dụng riêng cho trang Quét QR
@@ -599,7 +599,7 @@ function laLoiCameraDangBanRoi(err) {
 }
 
 async function batDauCamera(onScan, qrboxSize, tuyChon = {}) {
-  const { soLanThuLai = 2, facingMode = 'environment', aspectRatio = 16/9 } = tuyChon;
+  const { soLanThuLai = 2, facingMode = 'environment', aspectRatio } = tuyChon;
   if (!scanner) scanner = new Html5Qrcode('qr-reader');
 
   // Ghi ra Console (F12) trạng thái quyền camera THẬT SỰ theo trình duyệt (nếu hỗ trợ Permissions
