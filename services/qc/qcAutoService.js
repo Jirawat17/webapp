@@ -158,7 +158,7 @@ async function chayLuotAutoQc(bayGio = Date.now()) {
 function batDauLichAutoQc() {
   const n = nhatKyDbService.donDepAutoQcDangChay();
   if (n) console.log(`[AutoQC] ${n} lượt đang chạy dở trước khi khởi động lại -> tính là LỖI (còn được thử lại theo giới hạn).`);
-  cron.schedule('*/2 * * * *', () => { chayLuotAutoQc(); });
+  cron.schedule('*/2 * * * *', () => { chayLuotAutoQc(); }, { recoverMissedExecutions: true });
   console.log('[AutoQC] Đã bật lịch Tự động quét QC (mỗi 2 phút; từng QC bật/tắt ở menu QC).');
 }
 

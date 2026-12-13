@@ -91,7 +91,7 @@ function tinhLaiSau(sttKey) {
 }
 
 function batDauLichGoiY() {
-  cron.schedule('*/10 * * * *', () => { chayLuotGoiY(); });
+  cron.schedule('*/10 * * * *', () => { chayLuotGoiY(); }, { recoverMissedExecutions: true });
   setTimeout(chayLuotGoiY, 60000); // lượt đầu 1 phút sau khi khởi động (không chờ tới mốc 10 phút)
   console.log('[ThuVien] Đã bật lịch gợi ý "Có EMB sẵn" (mỗi 10 phút).');
 }

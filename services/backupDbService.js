@@ -65,7 +65,7 @@ async function chayBackupDb() {
 
 function batDauLichBackup() {
   const cron = require('node-cron');
-  cron.schedule('0 * * * *', chayBackupDb);
+  cron.schedule('0 * * * *', chayBackupDb, { recoverMissedExecutions: true });
   console.log('[Backup] Đã bật lịch backup SQLite mỗi giờ vào ' + THU_MUC_BACKUP);
 }
 

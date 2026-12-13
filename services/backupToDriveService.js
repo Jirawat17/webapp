@@ -98,7 +98,7 @@ function batDauLichBackupDrive() {
   cron.schedule('0 */2 * * *', () => {
     console.log('[backup-drive] Bắt đầu backup DB → Google Drive...');
     chayBackupDrive().catch(err => console.error('[backup-drive] Lỗi:', err.message));
-  });
+  }, { recoverMissedExecutions: true });
   console.log('[backup-drive] Đặt lịch backup DB → Drive mỗi 2 tiếng (vào giờ chẵn)');
 }
 

@@ -108,7 +108,7 @@ async function chayLuot(bayGio = new Date()) {
 }
 
 function batDauLichTelegramQc() {
-  cron.schedule('* * * * *', () => { chayLuot(); });
+  cron.schedule('* * * * *', () => { chayLuot(); }, { recoverMissedExecutions: true });
   console.log('[QC Telegram] Đã bật lịch gửi gộp CẦN CHECK LẠI + tổng kết ngày (mỗi phút; cấu hình ở menu QC).');
 }
 

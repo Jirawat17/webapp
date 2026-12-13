@@ -169,8 +169,8 @@ async function kiemTraDoXuong() {
 }
 
 function batDauLichVanHanh() {
-  cron.schedule('0 8 * * *', guiTongHopHangNgay, { timezone: 'Asia/Ho_Chi_Minh' });
-  cron.schedule('0 * * * *', kiemTraDoXuong, { timezone: 'Asia/Ho_Chi_Minh' }); // kiểm tra Đỏ mỗi giờ
+  cron.schedule('0 8 * * *', guiTongHopHangNgay, { timezone: 'Asia/Ho_Chi_Minh', recoverMissedExecutions: true });
+  cron.schedule('0 * * * *', kiemTraDoXuong, { timezone: 'Asia/Ho_Chi_Minh', recoverMissedExecutions: true }); // kiểm tra Đỏ mỗi giờ
   console.log('[VanHanh] Đã bật lịch tổng hợp Telegram vận hành (8 giờ sáng mỗi ngày) và kiểm tra Đỏ xưởng (mỗi giờ).');
 }
 

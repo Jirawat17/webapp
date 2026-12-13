@@ -243,14 +243,14 @@ const chayLuotSang = taoLich('tóm tắt buổi sáng', KHOA.SANG_NGAY_CUOI, vn 
 }, guiTomTatSang);
 
 function batDauLichBaoCaoLog() {
-  cron.schedule('* * * * *', () => { chayLuot(); chayLuotTuan(); chayLuotTheoNguoi(); chayLuotSang(); });
+  cron.schedule('* * * * *', () => { chayLuot(); chayLuotTuan(); chayLuotTheoNguoi(); chayLuotSang(); }, { recoverMissedExecutions: true });
   // Dọn số đo tốc độ / đo mạng quá 35 ngày — 3 giờ sáng mỗi ngày, KHÔNG phụ thuộc báo cáo có bật/gửi được hay không (bảng do_mang
   // nhận số đo mỗi 30 giây của mọi tab đang mở; chưa cấu hình Telegram mà không dọn thì phình mãi).
   // Dọn thêm 1 lần sau khi khởi động 1 phút — máy chủ tắt / đang deploy đúng lúc 3 giờ thì lượt đó bị bỏ qua.
   const donSoDoCu = () => {
     try { baoCaoVanHanh.donSoDoCu(); } catch (err) { console.error('[BaoCaoLog] Dọn số đo cũ lỗi:', err.message); }
   };
-  cron.schedule('0 3 * * *', donSoDoCu, { timezone: 'Asia/Ho_Chi_Minh' });
+  cron.schedule('0 3 * * *', donSoDoCu, { timezone: 'Asia/Ho_Chi_Minh', recoverMissedExecutions: true });
   setTimeout(donSoDoCu, 60 * 1000).unref();
   console.log('[BaoCaoLog] Đã bật lịch gửi báo cáo logs hằng ngày (giờ gửi ở Settings) + báo cáo vận hành tuần (7 giờ sáng thứ 7) qua Telegram.');
 }

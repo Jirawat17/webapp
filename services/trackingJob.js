@@ -61,9 +61,9 @@ async function chayCapNhatTrangThaiTracking() {
 }
 
 function batDauLichTracking() {
-  cron.schedule('*/2 * * * *', chayKiemTraTracking);
+  cron.schedule('*/2 * * * *', chayKiemTraTracking, { recoverMissedExecutions: true });
   console.log('[TrackingTuDong] Đã bật lịch quét tự động mua tracking (mỗi 2 phút).');
-  cron.schedule('*/5 * * * *', chayCapNhatTrangThaiTracking);
+  cron.schedule('*/5 * * * *', chayCapNhatTrangThaiTracking, { recoverMissedExecutions: true });
   console.log('[TrackingTuDong] Đã bật lịch kiểm tra đến lượt cập nhật trạng thái tracking (tick mỗi 5 phút — khoảng cách quét thật tự chỉnh được ở giao diện Tracking).');
 }
 

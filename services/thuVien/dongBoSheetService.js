@@ -75,7 +75,7 @@ async function quetSheet({ bamTay = false } = {}) {
 }
 
 function batDauLichQuetSheet() {
-  cron.schedule('*/10 * * * *', () => { quetSheet().catch(err => console.error('[ThuVien] Quét Sheet lỗi:', err.message)); });
+  cron.schedule('*/10 * * * *', () => { quetSheet().catch(err => console.error('[ThuVien] Quét Sheet lỗi:', err.message)); }, { recoverMissedExecutions: true });
   console.log(`[ThuVien] Lịch quét DUONG_DAN_URL mỗi 10 phút — đang ${dangBat() ? 'BẬT' : 'TẮT'} (bật/tắt ở menu Tìm ảnh).`);
 }
 
