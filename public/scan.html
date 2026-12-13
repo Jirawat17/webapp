@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Quét QR — Xưởng Thêu</title>
-<link rel="stylesheet" href="/css/style.css?v=112">
+<link rel="stylesheet" href="/css/style.css?v=113">
 <script src="/js/theme.js?v=104"></script>
 <style>
 /* Tự ẩn header khi cuộn xuống, hiện lại khi cuộn lên — chỉ áp dụng riêng cho trang Quét QR
@@ -243,7 +243,6 @@ function nhacBanMoi(moiNhat) {
   const el = document.createElement('button');
   el.id = 'thanh-ban-moi';
   el.type = 'button';
-  el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2000;padding:10px;border:0;background:#f59e0b;color:#111;font-weight:700;font-size:15px;cursor:pointer';
   el.textContent = '⟳ Có bản mới của app — bấm để tải lại trang';
   el.onclick = async () => {
     if (dsUploadDangCho.size && !await hopXacNhan(`Còn ${dsUploadDangCho.size} ảnh đang tải lên — tải lại trang bây giờ sẽ làm hỏng các ảnh đó. Vẫn tải lại?`)) return;
@@ -268,12 +267,12 @@ function baoAnhHeif() {
   daBaoAnhHeif = true;
   const el = document.createElement('div');
   el.setAttribute('role', 'alert');
-  el.style.cssText = 'position:fixed;bottom:0;left:0;right:0;z-index:2001;padding:12px 14px;background:#b91c1c;color:#fff;font-weight:600;white-space:pre-line;box-shadow:0 -2px 8px rgba(0,0,0,.3)';
+  el.className = 'canh-bao-heic';
   el.textContent = CANH_BAO_ANH_HEIF;
   const dong = document.createElement('button');
   dong.type = 'button';
   dong.textContent = 'Đã hiểu — đóng';
-  dong.style.cssText = 'display:block;margin-top:8px;padding:6px 14px;border:0;border-radius:6px;background:#fff;color:#b91c1c;font-weight:700';
+  dong.className = 'btn-dong-heic';
   dong.onclick = () => el.remove();
   el.appendChild(dong);
   // Ngay trên thanh tab dưới cùng (điện thoại) — đo chiều cao THẬT (nhãn tab xuống 2 dòng thì cao hơn); máy tính thanh tab ở trên -> đáy.

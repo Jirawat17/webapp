@@ -1135,18 +1135,17 @@ select.chon-trang-thai-tieu-cuc { border-color: var(--color-warning-text); color
   --glow-border: 0 0 0 1px var(--color-primary);
 }
 
-/* Nền trang: quầng sáng nhẹ toả từ mép trên, giống hiệu ứng "ánh đèn xưởng" trong bản preview */
+/* Nền trang: quầng sáng nhẹ toả từ mép trên, giống hiệu ứng "ánh đèn xưởng" trong bản preview.
+   background-attachment: fixed không dùng vì iOS Safari không hỗ trợ đúng trên body. */
 [data-theme="dark"] body:not(.trang-dang-nhap) {
   background:
     radial-gradient(ellipse 90% 40% at 50% -10%, color-mix(in srgb, var(--color-primary) 12%, transparent) 0%, transparent 65%),
     var(--color-bg);
-  background-attachment: fixed;
 }
 [data-theme="dark"] body.trang-dang-nhap {
   background:
     radial-gradient(circle at 50% 15%, color-mix(in srgb, var(--color-primary) 16%, transparent) 0%, transparent 60%),
     var(--color-bg);
-  background-attachment: fixed;
 }
 
 /* Header + logo phát sáng nhẹ, viền dưới nhuộm màu chủ đạo thay vì viền xám trung tính */
@@ -1284,6 +1283,32 @@ body, .app-header, .order-card, .btn-hanh-dong, .badge, .mau-swatch, .tab-links 
 .hop-don-da-huy__noi-dung { padding: 16px 20px 20px; }
 .hop-don-da-huy__ma { color: #dc2626; font-weight: 800; font-size: 1.2rem; word-break: break-word; margin: 8px 0 16px; }
 .hop-don-da-huy__ds { text-align: left; margin: 8px 0 16px; padding-left: 20px; color: #dc2626; font-weight: 600; word-break: break-word; }
+[data-theme="dark"] .hop-don-da-huy__khung { border-color: var(--color-danger-text); }
+[data-theme="dark"] .hop-don-da-huy__tieu-de { background: var(--color-danger-text); color: #111; }
+[data-theme="dark"] .hop-don-da-huy__ma,
+[data-theme="dark"] .hop-don-da-huy__ds { color: var(--color-danger-text); }
+
+/* Thanh "Có bản mới" (scan.html#nhacBanMoi) và cảnh báo ảnh HEIC (scan.html#baoAnhHeif) —
+   dùng id/class để theme-aware thay vì hardcode màu trong JS. */
+#thanh-ban-moi {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 2000;
+  padding: 10px; border: 0; cursor: pointer;
+  background: #f59e0b; color: #111;
+  font-weight: 700; font-size: 15px;
+}
+[data-theme="dark"] #thanh-ban-moi { background: var(--color-warning-text); color: #111; }
+.canh-bao-heic {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 2001;
+  padding: 12px 14px; background: #b91c1c; color: #fff;
+  font-weight: 600; white-space: pre-line; box-shadow: 0 -2px 8px rgba(0,0,0,.3);
+}
+.canh-bao-heic .btn-dong-heic {
+  display: block; margin-top: 8px; padding: 6px 14px; border: 0;
+  border-radius: 6px; background: #fff; color: #b91c1c; font-weight: 700;
+  cursor: pointer; font-family: inherit;
+}
+[data-theme="dark"] .canh-bao-heic { background: var(--color-danger-bg); color: var(--color-danger-text); border-top: 2px solid var(--color-danger-text); }
+[data-theme="dark"] .canh-bao-heic .btn-dong-heic { background: var(--color-danger-text); color: #111; }
 
 /* Hộp thoại chung (16/10/2026) — public/js/api.js#hopThongBao / hopXacNhan / hopNhap, thay alert/confirm/prompt của trình duyệt.
    z-index trên mọi thanh cố định (thanh "Có bản mới" 2000, dải mạng...). */
