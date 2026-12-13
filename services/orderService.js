@@ -24,6 +24,11 @@ const KEY_COL = 'STT_Key';
 const TUOI_DU_MOI_MS = 30000; // bản Sheet "đủ mới" — xem chú thích trên getAll()
 const CHU_KY_LAM_MOI_NEN_MS = 25000; // < TUOI_DU_MOI_MS để lượt đọc của người dùng gần như luôn có sẵn bản ≤ 30 giây
 
+// ponytail: global lock — nếu nhiều request hit đồng thời lúc cache hết hạn thì mỗi request tự rebuild riêng;
+// chấp nhận được ở quy mô hiện tại (<10 concurrent), dùng promise latch nếu stampede thành vấn đề.
+let _mergedCache = null; // { headers, rows, ts }
+const MERGED_CACHE_TTL_MS = 5000;
+
 // Đọc THẬT Don_Hang_ALL rồi ghi vào cache chung (sheetsService gộp các lượt gọi trùng lúc thành 1 request).
 const docSheetThat = () => docThatVaGhiCache(TAB);
 
@@ -58,6 +63,8 @@ function batDauLamMoiNen() {
 // xáo trộn dòng bất cứ lúc nào. Đơn chưa từng có dòng trong SQLite (đơn mới) nhận toàn bộ giá trị rỗng —
 // đúng hành vi cũ khi các cột này còn là ô trống trong Sheet.
 async function getAll({ docThat = false, ttlMs = TUOI_DU_MOI_MS } = {}) {
+  if (!docThat && _mergedCache && Date.now() - _mergedCache.ts < MERGED_CACHE_TTL_MS)
+    return { headers: _mergedCache.headers, rows: _mergedCache.rows.slice() };
   const { headers, rows: rowsSheet } = docThat ? await docSheetThat() : await readTabCached(TAB, ttlMs);
   // Gộp đơn từ External API vào cùng danh sách Sheet (01/12/2026)
   const rowsNgoai = (() => { try { return require('./externalOrderDbService').layTatCaDonHangNgoai(); } catch (err) { console.error('[Orders] Lỗi đọc đơn ngoài:', err.message); return []; } })();
@@ -83,7 +90,8 @@ async function getAll({ docThat = false, ttlMs = TUOI_DU_MOI_MS } = {}) {
   dongBoTrackingSeller(rowsGop);
   dongBoDaMuaTracking(rowsGop);
   dongBoCanhBaoTinhTrang(rowsGop);
-  return { headers, rows: rowsGop };
+  if (!docThat) _mergedCache = { headers, rows: rowsGop, ts: Date.now() };
+  return { headers, rows: rowsGop.slice() };
 }
 
 // DA_MUA_TRACKING (29/09/2026, quy tắc đã xác nhận với người dùng):
