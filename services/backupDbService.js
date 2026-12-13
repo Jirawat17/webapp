@@ -54,13 +54,17 @@ async function backupMotFile(tenFile) {
 }
 
 async function chayBackupDb() {
+  let ok = 0, loi = 0;
   for (const tenFile of CAC_FILE_DB) {
     try {
       await backupMotFile(tenFile);
+      ok++;
     } catch (err) {
+      loi++;
       console.error(`[Backup] Lỗi backup ${tenFile}:`, err.message);
     }
   }
+  console.log(`[Backup] ✅ ${ok}/${CAC_FILE_DB.length} file DB${loi ? ` (${loi} lỗi)` : ''} → ${THU_MUC_BACKUP}`);
 }
 
 function batDauLichBackup() {
