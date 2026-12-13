@@ -141,8 +141,10 @@ router.post('/kiem-tra', async (req, res) => {
     });
   }
 
-  const [daGanKH] = await orderService.ganTenKhachHang([row]);
-  const nhomNhieuAo = chuyenTuDong ? await orderService.canhBaoNhomKhiQuet(row, chuyenTuDong.chuyenSang) : null; // F1
+  const [[daGanKH], nhomNhieuAo] = await Promise.all([
+    orderService.ganTenKhachHang([row]),
+    chuyenTuDong ? orderService.canhBaoNhomKhiQuet(row, chuyenTuDong.chuyenSang) : Promise.resolve(null), // F1
+  ]);
   res.json({ sttKey: row.STT_Key, tieuDe: orderService.tieuDeSanPham(row), tenKhachHang: daGanKH.TenKhachHang, nhomNhieuAo,
     ...(moc === 'da_san_xuat' ? { soAnhLuotNay: soAnhSanXuatLuotNay(row) } : {}) });
 });
