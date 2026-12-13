@@ -65,6 +65,7 @@
     <h2>Trung tâm hành động</h2>
     <a class="ttha-lien-ket-bdk" href="/bang-dieu-khien.html">Xem thống kê chi tiết (BĐK) →</a>
   </div>
+  <div id="ttha-tong-quan" style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px;font-size:0.9rem;color:var(--color-text-muted)"></div>
   <p style="color:var(--color-text-muted); margin-top:0;">Danh sách việc cần xử lý ngay — bấm vào từng mục để xem chi tiết, bấm vào 1 dòng để mở đơn tương ứng.</p>
 
   <div id="khu-noi-dung"></div>
@@ -402,6 +403,31 @@ async function xemDaCheck(nut) { // nut null = vẽ lại sau khi trang tự t�
   }
 }
 
+async function taiTongQuanTtha() {
+  const el = document.getElementById('ttha-tong-quan');
+  try {
+    const [tk, sk] = await Promise.all([
+      apiFetch('/orders/thong-ke-nhanh'),
+      apiFetch('/logs/suc-khoe').catch(() => null),
+    ]);
+    const phan = [];
+    const doXuong = tk.doTheoXuong || {};
+    const doXuongText = Object.entries(doXuong).sort((a,b) => b[1]-a[1]).map(([x,n]) => `${x}: ${n}`).join(', ');
+    if (tk.demCanhBao.DO > 0) {
+      phan.push(`<span style="color:var(--color-danger-text);font-weight:600">${tk.demCanhBao.DO} đỏ${doXuongText ? ` (${doXuongText})` : ''}</span>`);
+    }
+    if (tk.demCanhBao.CAM > 0) phan.push(`<span style="color:var(--color-cam-text,#c05000)">${tk.demCanhBao.CAM} cam</span>`);
+    if (tk.demCanhBao.VANG > 0) phan.push(`<span>${tk.demCanhBao.VANG} vàng</span>`);
+    if (sk && sk.muc) {
+      const saoLuu = sk.muc.find(s => s.ten && s.ten.includes('Sao lưu'));
+      if (saoLuu && saoLuu.muc === 'loi') phan.push(`<span style="color:var(--color-danger-text)">⚠ ${escapeHtml(saoLuu.dong[0] || 'Sao lưu lỗi')}</span>`);
+      else if (saoLuu && saoLuu.muc === 'chu-y') phan.push(`<span style="color:var(--color-warning-text,#92400e)">⚠ ${escapeHtml(saoLuu.dong[0] || 'Sao lưu chú ý')}</span>`);
+    }
+    el.innerHTML = phan.length ? phan.join(' &nbsp;·&nbsp; ') : '';
+    el.style.display = phan.length ? '' : 'none';
+  } catch {}
+}
+
 (async () => {
   try {
     const user = await requireLoginOrRedirect();
@@ -410,6 +436,7 @@ async function xemDaCheck(nut) { // nut null = vẽ lại sau khi trang tự t�
     renderNav(user, 'trung-tam-hanh-dong');
     datTaiLaiSauDayLai(taiTrungTamHanhDong);
     await taiBangGgSheet();
+    taiTongQuanTtha(); // chạy song song, không chặn tải chính
     await taiTrungTamHanhDong();
   } catch (e) {
     // Bắt lỗi TOÀN TRANG, hiện rõ ngay trên trang (không chỉ Console) — cùng lý do đã áp dụng ở

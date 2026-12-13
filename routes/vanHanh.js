@@ -29,11 +29,18 @@ router.post('/cau-hinh', (req, res) => {
   const chat = String(b.telegramChat || '').trim();
   if (chat && !/^-?\d+$|^@\w+$/.test(chat)) return res.status(400).json({ error: 'Chat ID Telegram không hợp lệ (dạng số, vd -1001234567890, hoặc @tenkenh).' });
   const r3 = Array.isArray(b.l2?.trangThaiR3) ? [...new Set(b.l2.trangThaiR3.map(s => String(s).trim()).filter(Boolean))] : [];
+  let doNguong = [];
+  if (Array.isArray(b.doNguong)) {
+    doNguong = b.doNguong.filter(x => x && typeof x.xuong === 'string' && x.xuong.trim())
+      .map(x => ({ xuong: String(x.xuong).trim(), nguong: Math.max(0, parseInt(x.nguong) || 0) }));
+  }
   caiDat.datCaiDatVanHanh({
     TELEGRAM_CHAT: chat,
     Y6_BAT_VE: b.y6?.batVe ? '1' : '0', Y6_GIO_VE: gioVe, Y6_BAT_CHAY: b.y6?.batChay ? '1' : '0', Y6_GIO_CHAY: gioChay,
     L2_BAT_R1: b.l2?.batR1 ? '1' : '0', L2_NGAY_R1: ngayR1, L2_BAT_R2: b.l2?.batR2 ? '1' : '0', L2_NGAY_R2: ngayR2,
     L2_BAT_R3: b.l2?.batR3 ? '1' : '0', L2_TRANG_THAI_R3: JSON.stringify(r3),
+    DO_NGUONG_XUONG: JSON.stringify(doNguong),
+    CHUA_IN_MA_NGUONG: String(Math.max(0, parseInt(b.chuaInMaNguong) || 0)),
   });
   res.json({ ok: true });
 });

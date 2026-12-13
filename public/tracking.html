@@ -565,7 +565,11 @@ let _thuGonCanhBaoBatThuong = false;
 async function taiCanhBaoBatThuong() {
   const el = document.getElementById('canh-bao-bat-thuong');
   let ds = [];
-  try { ds = await apiFetch('/tracking/canh-bao-bat-thuong'); } catch (e) { /* không có quyền / mạng lỗi -> không hiện */ }
+  try { ds = await apiFetch('/tracking/canh-bao-bat-thuong'); } catch (e) {
+    el.style.display = '';
+    el.innerHTML = `<div style="background:var(--color-warning-bg);color:var(--color-warning-text,#92400e);border:2px solid var(--color-warning-text,#92400e);border-radius:8px;padding:10px 14px;margin-bottom:var(--space-4);display:flex;gap:10px;align-items:center;flex-wrap:wrap">Không tải được đơn vận chuyển bất thường (${escapeHtml(e.message)}) — <button type="button" onclick="taiCanhBaoBatThuong()" style="background:transparent;border:1px solid currentColor;color:inherit;border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer">Thử lại</button></div>`;
+    return;
+  }
   if (!ds.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
   _dsCanhBaoBatThuong = ds;
   veCanhBaoBatThuong();

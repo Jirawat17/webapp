@@ -12,12 +12,16 @@ const MAC_DINH = {
   TELEGRAM_CHAT: '',
   Y6_BAT_VE: '1', Y6_GIO_VE: '24', Y6_BAT_CHAY: '1', Y6_GIO_CHAY: '12',
   L2_BAT_R1: '1', L2_NGAY_R1: '3', L2_BAT_R2: '1', L2_NGAY_R2: '7', L2_BAT_R3: '1', L2_TRANG_THAI_R3: '[]',
+  DO_NGUONG_XUONG: '[]', // JSON array [{xuong:'HN',nguong:50},{xuong:'BN',nguong:30}]
+  CHUA_IN_MA_NGUONG: '0', // cảnh báo khi số đơn "Chờ in mã" vượt ngưỡng (0 = tắt)
 };
 function layCauHinh() {
   const luu = caiDat.layCaiDatVanHanh();
   const g = k => (luu[k] === undefined || luu[k] === '' ? MAC_DINH[k] : luu[k]);
   let r3 = [];
   try { r3 = JSON.parse(g('L2_TRANG_THAI_R3')); } catch (e) { /* hỏng -> rỗng */ }
+  let doNguong = [];
+  try { doNguong = JSON.parse(g('DO_NGUONG_XUONG')); if (!Array.isArray(doNguong)) doNguong = []; } catch (e) { doNguong = []; }
   return {
     telegramChat: g('TELEGRAM_CHAT'),
     y6: { batVe: g('Y6_BAT_VE') === '1', gioVe: Number(g('Y6_GIO_VE')), batChay: g('Y6_BAT_CHAY') === '1', gioChay: Number(g('Y6_GIO_CHAY')) },
@@ -26,6 +30,8 @@ function layCauHinh() {
       batR2: g('L2_BAT_R2') === '1', ngayR2: Number(g('L2_NGAY_R2')),
       batR3: g('L2_BAT_R3') === '1', trangThaiR3: Array.isArray(r3) ? r3.map(String) : [],
     },
+    doNguong,
+    chuaInMaNguong: Number(g('CHUA_IN_MA_NGUONG')) || 0,
   };
 }
 
@@ -124,12 +130,51 @@ async function guiTongHopHangNgay() {
     console.error('[VanHanh] Tổng hợp hằng ngày lỗi:', err.message);
   }
 }
+const _daCanhBaoDoXuong = new Map(); // xuong -> lastAlertMs, reset khi process restart
+let _daCanhBaoChuaInMaLuc = 0;
+const MOT_GIO_MS = 3600000;
+async function kiemTraDoXuong() {
+  try {
+    const cauHinh = layCauHinh();
+    if (!cauHinh.telegramChat) return;
+    const { rows } = await require('./orderService').getAll();
+    const alertSvc = require('./alertService');
+    const cauHinhCB = alertSvc.layCauHinhCanhBao();
+    const demDo = {};
+    let chuaInMa = 0;
+    for (const r of rows) {
+      if (alertSvc.tinhMucCanhBao(r, cauHinhCB) === 'DO' && r.XUONG) {
+        demDo[r.XUONG] = (demDo[r.XUONG] || 0) + 1;
+      }
+      if (r.TRANG_THAI_XUONG === 'Chưa in mã') chuaInMa++;
+    }
+    const bayGio = Date.now();
+    for (const { xuong, nguong } of (cauHinh.doNguong || [])) {
+      if (!nguong || nguong <= 0) continue;
+      const soLuong = demDo[xuong] || 0;
+      if (soLuong < nguong) continue;
+      const lanCuoi = _daCanhBaoDoXuong.get(xuong) || 0;
+      if (bayGio - lanCuoi < MOT_GIO_MS) continue;
+      _daCanhBaoDoXuong.set(xuong, bayGio);
+      await guiTinVanHanh(`⚠️ <b>Cảnh báo Đỏ ${esc(xuong)}: ${soLuong} đơn</b> (ngưỡng ${nguong})\nXem chi tiết: Trung tâm hành động.`);
+    }
+    // D2: cảnh báo Chờ in mã
+    if (cauHinh.chuaInMaNguong > 0 && chuaInMa >= cauHinh.chuaInMaNguong && bayGio - _daCanhBaoChuaInMaLuc >= MOT_GIO_MS) {
+      _daCanhBaoChuaInMaLuc = bayGio;
+      await guiTinVanHanh(`⚠️ <b>Chờ in mã: ${chuaInMa} đơn</b> (ngưỡng ${cauHinh.chuaInMaNguong})\nXem chi tiết: Bảng điều khiển.`);
+    }
+  } catch (err) {
+    console.error('[VanHanh] Kiểm tra Đỏ xưởng lỗi:', err.message);
+  }
+}
+
 function batDauLichVanHanh() {
   cron.schedule('0 8 * * *', guiTongHopHangNgay, { timezone: 'Asia/Ho_Chi_Minh' });
-  console.log('[VanHanh] Đã bật lịch tổng hợp Telegram vận hành (8 giờ sáng mỗi ngày).');
+  cron.schedule('0 * * * *', kiemTraDoXuong, { timezone: 'Asia/Ho_Chi_Minh' }); // kiểm tra Đỏ mỗi giờ
+  console.log('[VanHanh] Đã bật lịch tổng hợp Telegram vận hành (8 giờ sáng mỗi ngày) và kiểm tra Đỏ xưởng (mỗi giờ).');
 }
 
 module.exports = {
   MAC_DINH, layCauHinh, donDangNhan, canNhac, vanChuyenBatThuong, locDaXuLy, khoaY6, giaTriY6, khoaL2, giaTriL2,
-  guiTinVanHanh, guiTongHopHangNgay, batDauLichVanHanh,
+  guiTinVanHanh, guiTongHopHangNgay, kiemTraDoXuong, batDauLichVanHanh,
 };

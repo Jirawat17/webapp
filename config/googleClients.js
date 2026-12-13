@@ -3,7 +3,8 @@ const path = require('path');
 
 const SERVICE_ACCOUNT_SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
-  'https://www.googleapis.com/auth/drive.readonly',
+  'https://www.googleapis.com/auth/drive.readonly', // đọc ảnh Drive cũ (driveService.js)
+  'https://www.googleapis.com/auth/drive.file',     // tạo/ghi file backup lên Drive
 ];
 
 let cachedServiceAccountAuth = null;

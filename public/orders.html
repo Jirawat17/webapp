@@ -292,6 +292,8 @@
     Chọn tất cả đơn đang hiển thị
   </label>
 
+  <!-- Tóm tắt cảnh báo nhanh (bổ sung 12/12/2026): số đơn theo mức cảnh báo hiện tại, bấm để lọc nhanh. -->
+  <div id="tom-tat-canh-bao" style="display:none;margin:4px 0 10px;font-size:0.88rem;display:flex;flex-wrap:wrap;gap:6px;align-items:center"></div>
   <!-- "Đang lọc" (07/10/2026, theo yêu cầu người dùng): liệt kê MỌI bộ lọc đang bật, bấm × bỏ riêng bộ lọc đó (vedongDangLoc). -->
   <div id="dong-dang-loc" class="badge-row" style="display:none;margin:0 0 10px;align-items:center"></div>
   <div id="danh-sach-don" class="order-list"></div>
@@ -414,6 +416,7 @@ let user; // promote lên module-level (bổ sung 13/09/2026) — renderDanhSach
   if (!user) return;
   renderNav(user, 'orders');
   taiCanhBaoThuCong(); // chạy nền, không chặn tải danh sách
+  taiTomTatCanhBao(); // chạy nền
   mauTheoXuong = await taiMauTheoXuong();
   // Tải sớm, dùng chung cho các ô liên quan Xưởng bên dưới (admin: chỉ các Xưởng mình phụ trách; superadmin: tất cả).
   try { danhSachXuong = await apiFetch('/orders/danh-sach-xuong'); } catch (e) { danhSachXuong = []; }
@@ -730,6 +733,29 @@ async function apDungChuyenSuperadmin(btn) {
     if (thanhCong.length) await taiDon();
   } catch (e) { alert(e.message); }
   finally { btn.disabled = false; }
+}
+
+// Tóm tắt cảnh báo nhanh — số đơn theo mức, bấm để lọc nhanh (12/12/2026).
+async function taiTomTatCanhBao() {
+  if (!['admin', 'superadmin'].includes(user.vaiTro)) return;
+  try {
+    const tk = await apiFetch('/orders/thong-ke-nhanh');
+    const cb = tk.demCanhBao;
+    const el = document.getElementById('tom-tat-canh-bao');
+    if (!cb || (cb.DO + cb.CAM + cb.VANG === 0)) { el.style.display = 'none'; return; }
+    function nutLoc(val, chu, style) {
+      return `<button type="button" onclick="document.getElementById('loc-canh-bao').value='${val}';boChonTatCaDon();taiDon();"
+        style="background:transparent;border:1px solid currentColor;border-radius:14px;padding:2px 10px;cursor:pointer;font-size:0.85rem;${style}">${chu}</button>`;
+    }
+    el.innerHTML = [
+      cb.DO > 0 ? nutLoc('DO', `${cb.DO} đỏ`, 'color:var(--color-danger-text)') : '',
+      cb.CAM > 0 ? nutLoc('CAM', `${cb.CAM} cam`, 'color:var(--color-cam-text,#c05000)') : '',
+      cb.VANG > 0 ? nutLoc('VANG', `${cb.VANG} vàng`, 'color:var(--color-warning-text,#92400e)') : '',
+      `<button type="button" onclick="document.getElementById('loc-canh-bao').value='';boChonTatCaDon();taiDon();"
+        style="background:transparent;border:1px solid var(--color-border);border-radius:14px;padding:2px 10px;cursor:pointer;font-size:0.85rem;color:var(--color-text-muted)">Tất cả</button>`,
+    ].filter(Boolean).join('');
+    el.style.display = 'flex';
+  } catch {}
 }
 
 // Cảnh báo lớn: đơn đã thử TỰ ĐỘNG mua tracking 10 lần không được, đã chuyển MUA THỦ CÔNG (30/09/2026). CHỈ vai trò có menu

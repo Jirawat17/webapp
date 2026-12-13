@@ -17,6 +17,18 @@ router.get('/suc-khoe', requireLogin, requireExactRole('superadmin'), async (req
   res.json(await require('../services/sucKhoeService').laySucKhoe());
 });
 
+// Tốc độ endpoint (12/12/2026) — 24 giờ gần nhất, dùng bảng thoi_gian_api (logCapture.js).
+router.get('/toc-do-endpoint', requireLogin, requireExactRole('superadmin'), (req, res) => {
+  const baoCao = require('../services/baoCaoVanHanhService');
+  const ms = Date.now();
+  const nay = baoCao.gomSoDo ? baoCao.gomSoDo(ms - 86400000, ms) : new Map();
+  const phanVi = (ds, p) => { if (!ds.length) return null; const s = [...ds].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
+  const kq = [...nay.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 20).map(([ten, ds]) => ({
+    ten, soLuot: ds.length, avg: Math.round(phanVi(ds, 0.5)), p90: Math.round(phanVi(ds, 0.9)),
+  }));
+  res.json({ luc: new Date().toISOString(), ds: kq });
+});
+
 // Tải CSV số đo mạng (23/10/2026, theo yêu cầu người dùng — cạnh "Xuất CSV" của Logs_UploadAnh): DoMangMayChu (máy chủ tự đo mỗi phút) và
 // DoTocDo (tốc độ đường truyền máy chủ / điện thoại / nhận ảnh). Cùng cột với file gửi Telegram hằng ngày (baoCaoVanHanhService#taoCsv*).
 // tu / den = ngày VN (YYYY-MM-DD, tính cả 2 đầu), tối đa 31 ngày. Trả THẲNG file CSV (không bọc trong JSON — 31 ngày DoMangMayChu ~44 nghìn

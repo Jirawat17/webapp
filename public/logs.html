@@ -30,9 +30,14 @@
   </div>
   <div id="tab-suc-khoe">
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <button type="button" class="btn-hanh-dong" onclick="taiSucKhoe()">Làm mới</button>
+      <button type="button" class="btn-hanh-dong" onclick="taiSucKhoe();taiTocDoEndpoint()">Làm mới</button>
       <span id="sk-luc" style="color:var(--color-text-muted);font-size:0.85rem"></span>
     </div>
+    <details style="margin:var(--space-3) 0 0">
+      <summary style="cursor:pointer;font-weight:600;font-size:0.95rem;user-select:none">Tốc độ endpoint (24 giờ)
+        <span id="sk-toc-do-luc" style="font-weight:400;font-size:0.82rem;color:var(--color-text-muted);margin-left:8px"></span></summary>
+      <div id="sk-toc-do-ds" style="margin-top:var(--space-2);overflow-x:auto">Đang tải…</div>
+    </details>
     <div id="sk-ds" style="display:grid;gap:var(--space-3);margin-top:var(--space-3);grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"></div>
   </div>
   <!-- Logs_UploadAnh (12/10/2026): mọi thao tác ở menu Quét QR + thiết bị/phiên bản app (routes/nhatKyQuet.js), giữ 90 ngày. -->
@@ -109,6 +114,7 @@ let toanBoDong = [];
   document.getElementById('btn-lam-moi-log').onclick = taiLog;
   document.getElementById('loc-log').oninput = renderLog;
   await taiSucKhoe();
+  taiTocDoEndpoint();
 })();
 
 let daTaiLog = false; // log server chỉ tải khi mở tab lần đầu (trước 24/10 là tab mặc định)
@@ -117,7 +123,7 @@ function chonTabLogs(tab) {
     document.getElementById('tab-' + t).style.display = tab === t ? '' : 'none';
     document.getElementById('nut-tab-' + t).className = 'btn-hanh-dong' + (tab === t ? '' : ' phu');
   }
-  if (tab === 'suc-khoe') taiSucKhoe();
+  if (tab === 'suc-khoe') { taiSucKhoe(); taiTocDoEndpoint(); }
   if (tab === 'log' && !daTaiLog) { daTaiLog = true; taiLog(); }
   if (tab === 'bao-loi') taiBaoLoiNhanVien();
   if (tab === 'upload-anh') {
@@ -148,6 +154,23 @@ async function taiSucKhoe() {
     }).join('');
   } catch (e) { luc.textContent = ''; ds.innerHTML = `<p style="color:var(--color-danger-text)">Không tải được: ${escapeHtml(e.message)}</p>`; }
   finally { ds.style.opacity = ''; }
+}
+
+// ---------- Tốc độ endpoint (12/12/2026) — G1 ----------
+async function taiTocDoEndpoint() {
+  const ds = document.getElementById('sk-toc-do-ds'), luc = document.getElementById('sk-toc-do-luc');
+  try {
+    const kq = await apiFetch('/logs/toc-do-endpoint');
+    luc.textContent = new Date(kq.luc).toLocaleTimeString('vi-VN');
+    if (!kq.ds.length) { ds.textContent = 'Chưa có số đo nào trong 24 giờ.'; return; }
+    const ms = v => v == null ? '—' : v < 1000 ? `${v}ms` : `${(v/1000).toFixed(1)}s`;
+    const mau = v => v == null ? '' : v > 5000 ? 'color:#dc2626' : v > 2000 ? 'color:#d97706' : '';
+    ds.innerHTML = `<table class="info-table" style="font-size:0.82rem;min-width:400px"><thead><tr>
+      <th>Thao tác</th><th style="text-align:right">Lượt</th><th style="text-align:right">Giữa</th><th style="text-align:right">90%</th></tr></thead><tbody>
+      ${kq.ds.map(r => `<tr><td>${escapeHtml(r.ten)}</td><td style="text-align:right">${r.soLuot}</td>
+        <td style="text-align:right;${mau(r.avg)}">${ms(r.avg)}</td><td style="text-align:right;${mau(r.p90)}">${ms(r.p90)}</td></tr>`).join('')}
+      </tbody></table>`;
+  } catch (e) { ds.textContent = 'Không tải được: ' + e.message; }
 }
 
 // ---------- Logs_UploadAnh ----------

@@ -165,10 +165,15 @@
     <div class="bdk-kpi-card bdk-kpi-do bdk-kpi-bam" role="button" tabindex="0" data-ds="DO" aria-label="Xem danh sách đơn Cảnh báo Đỏ">
       <div class="bdk-kpi-nhan">Cảnh báo Đỏ</div>
       <div class="bdk-kpi-so" id="kpi-do">0</div>
+      <div id="kpi-do-xuong" style="font-size:0.65rem;margin-top:4px;opacity:0.75;color:#ff9f9f;letter-spacing:0.3px"></div>
     </div>
     <div class="bdk-kpi-card bdk-kpi-bam" role="button" tabindex="0" data-ds="LOI" aria-label="Xem danh sách đơn lỗi sản xuất trong kỳ">
       <div class="bdk-kpi-nhan">Tỷ lệ lỗi sản xuất</div>
       <div class="bdk-kpi-so" id="kpi-ty-le-loi">0%</div>
+    </div>
+    <div class="bdk-kpi-card" id="kpi-chua-in-ma-card" style="display:none">
+      <div class="bdk-kpi-nhan">Chờ in mã</div>
+      <div class="bdk-kpi-so" id="kpi-chua-in-ma">0</div>
     </div>
   </div>
 
@@ -482,6 +487,11 @@ async function taiBangDieuKhien() {
   demSo(document.getElementById('kpi-vang'), demCanhBao.VANG);
   demSo(document.getElementById('kpi-cam'), demCanhBao.CAM);
   demSo(document.getElementById('kpi-do'), demCanhBao.DO);
+  const doTheoXuong = thongKeNhanh.doTheoXuong || {};
+  document.getElementById('kpi-do-xuong').textContent = Object.entries(doTheoXuong).sort((a,b) => b[1]-a[1]).map(([x,n]) => `${x}: ${n}`).join(' · ');
+  const chuaInMa = thongKeNhanh.chuaInMa || 0;
+  document.getElementById('kpi-chua-in-ma').textContent = chuaInMa;
+  document.getElementById('kpi-chua-in-ma-card').style.display = chuaInMa > 0 ? '' : 'none';
 
   // Khối lượng ĐANG xử lý ngay lúc này (không phải đã xong trong kỳ) — server trả sẵn dạng object
   // {ten: soLuong}, chuyển thành Map để giữ nguyên các hàm renderXepHangDangXuLy()/moTaVaiTroVaViec()

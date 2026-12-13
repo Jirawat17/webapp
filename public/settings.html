@@ -47,7 +47,12 @@
        (đã có pattern tương tự ở index.html), không cần JS thu/mở riêng; <summary> mượn class nút bấm
        .btn-hanh-dong.phu sẵn có (display:inline-flex ghi đè list-item mặc định nên tam giác mở/đóng
        gốc của <summary> tự biến mất, không cần thêm CSS mới). -->
-  <details>
+  <details id="details-phien-ban">
+    <summary class="btn-hanh-dong phu">Phiên bản &amp; Lịch sử cập nhật</summary>
+    <div id="phien-ban-noi-dung" style="margin-top:var(--space-4)">Đang tải...</div>
+  </details>
+
+  <details style="margin-top:var(--space-6)">
     <summary class="btn-hanh-dong phu">Themes</summary>
     <h3>Giao diện</h3>
     <label class="cong-tac-hang">
@@ -140,6 +145,11 @@
   <p style="margin-bottom:4px"><label><input type="checkbox" id="vh-bat-r3"> Cảnh báo khi trạng thái tracking là một trong các giá trị được tích dưới đây</label>
     <span style="color:var(--color-text-muted)">(lấy từ dữ liệu thật đang có, kèm số đơn — app không cài sẵn mã GKE nào)</span></p>
   <div id="vh-ds-r3" style="display:flex;flex-wrap:wrap;gap:6px 16px;max-height:240px;overflow:auto;padding:8px;border:1px solid var(--color-border);border-radius:var(--radius-md)"></div>
+  <h4 style="margin-top:var(--space-4);margin-bottom:var(--space-2)">Cảnh báo khi số đơn Đỏ theo Xưởng vượt ngưỡng (gửi mỗi giờ nếu còn vượt)</h4>
+  <div id="vh-do-nguong-ds" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px"></div>
+  <button type="button" class="btn-hanh-dong phu" id="btn-them-do-nguong" style="margin-bottom:8px">+ Thêm xưởng</button>
+  <div class="truong" style="margin-top:var(--space-2)"><label for="vh-chua-in-ma-nguong">Cảnh báo khi số đơn "Chờ in mã" ≥ (0 = tắt)</label><input type="number" id="vh-chua-in-ma-nguong" min="0" step="1" style="width:9em"></div>
+
   <button type="button" class="btn-hanh-dong" id="btn-luu-van-hanh" style="margin-top:var(--space-3)">Lưu</button>
   <p id="thong-bao-van-hanh" style="display:none"></p>
   </details>
@@ -456,6 +466,7 @@
   }
   renderBangMau();
   renderCongTacCheDoToi();
+  document.getElementById('details-phien-ban').addEventListener('toggle', ev => { if (ev.target.open) taiPhienBan(); }, { once: true });
   await taiNguongCanhBao();
   await taiCauHinhVanHanh();
   document.getElementById('btn-luu-van-hanh').onclick = luuCauHinhVanHanh;
@@ -550,6 +561,25 @@
     }
   }
 })();
+
+// ---------- Phiên bản & Lịch sử cập nhật ----------
+async function taiPhienBan() {
+  const el = document.getElementById('phien-ban-noi-dung');
+  try {
+    const [pb, cl] = await Promise.all([apiFetch('/phien-ban'), apiFetch('/changelog')]);
+    const tKhoiDong = new Date(pb.khoiDongLuc).toLocaleString('vi-VN');
+    const clHtml = cl.slice(0, 5).map(e => `<div style="margin:4px 0 2px"><strong>${escapeHtml(e.phienBan)}</strong> <span style="color:var(--color-text-muted);font-size:0.85rem">${escapeHtml(e.ngay)}</span>
+      <ul style="margin:4px 0 0 20px;padding:0">${e.capNhat.map(c => `<li style="font-size:0.9rem">${escapeHtml(c)}</li>`).join('')}</ul></div>`).join('<hr style="margin:8px 0;border:none;border-top:1px solid var(--color-border)">');
+    el.innerHTML = `<div style="font-size:0.95rem;margin-bottom:var(--space-4)">
+      <strong>Phiên bản:</strong> ${escapeHtml(pb.moTa)} &nbsp;·&nbsp; <strong>Khởi động:</strong> ${escapeHtml(tKhoiDong)}
+      &nbsp;&nbsp;<a href="/changelog.html" target="_blank" rel="noopener" style="font-size:0.85rem">Xem toàn bộ →</a>
+    </div>
+    <h4 style="margin:0 0 8px">5 cập nhật gần nhất</h4>
+    ${clHtml || '<p style="color:var(--color-text-muted)">Chưa có lịch sử.</p>'}`;
+  } catch (e) {
+    el.innerHTML = `<p style="color:var(--color-danger-text)">Không tải được: ${escapeHtml(e.message)}</p>`;
+  }
+}
 
 // ---------- Đồng bộ Sheet Seller (28/09/2026) ----------
 async function taiDongBoSeller() {
@@ -1369,6 +1399,18 @@ async function ganTaiKhoanHpw(xuong, taiKhoanId) {
 // 07/10/2026: mỗi mức = bật/tắt + đầu vào ('' = từ ngày lên đơn) + đầu ra + số ngày. Server kiểm tra lại (routes/canhBao.js).
 const MUC_CANH_BAO_CAI_DAT = [['VANG', 'Vàng'], ['CAM', 'Cam'], ['DO', 'Đỏ']];
 // Cảnh báo vận hành (11/10/2026) — routes/vanHanh.js. R3: danh sách = trạng thái thật đang có + các giá trị đã tích trước đó (dù hiện 0 đơn).
+function renderDoNguong(doNguong) {
+  const ds = document.getElementById('vh-do-nguong-ds');
+  ds.innerHTML = '';
+  for (const { xuong, nguong } of (doNguong || [])) {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;align-items:center';
+    row.innerHTML = `<input class="vh-do-xuong" placeholder="Tên xưởng" value="${escapeHtml(xuong)}" style="width:100px">
+      <input class="vh-do-nguong" type="number" min="0" placeholder="Ngưỡng đơn" value="${Number(nguong)}" style="width:110px">
+      <button type="button" style="background:transparent;border:1px solid var(--color-border);border-radius:4px;padding:1px 8px;cursor:pointer;color:var(--color-text-muted)" onclick="this.closest('div').remove()">✕</button>`;
+    ds.appendChild(row);
+  }
+}
 async function taiCauHinhVanHanh() {
   const { cauHinh: c, trangThaiTracking } = await apiFetch('/van-hanh/cau-hinh');
   document.getElementById('vh-telegram').value = c.telegramChat;
@@ -1381,6 +1423,12 @@ async function taiCauHinhVanHanh() {
   for (const g of c.l2.trangThaiR3) if (!ds.some(x => x.giaTri === g)) ds.push({ giaTri: g, soDon: 0 });
   document.getElementById('vh-ds-r3').innerHTML = ds.length ? ds.map(x => `<label style="font-weight:400"><input type="checkbox" class="vh-r3" value="${escapeHtml(x.giaTri)}" ${c.l2.trangThaiR3.includes(x.giaTri) ? 'checked' : ''}> ${escapeHtml(x.giaTri)} <span style="color:var(--color-text-muted)">(${x.soDon})</span></label>`).join('')
     : '<span style="color:var(--color-text-muted)">Chưa có đơn nào có trạng thái tracking.</span>';
+  renderDoNguong(c.doNguong || []);
+  document.getElementById('vh-chua-in-ma-nguong').value = c.chuaInMaNguong || 0;
+  document.getElementById('btn-them-do-nguong').onclick = () => renderDoNguong([
+    ...[...document.querySelectorAll('#vh-do-nguong-ds > div')].map(row => ({ xuong: row.querySelector('.vh-do-xuong').value, nguong: row.querySelector('.vh-do-nguong').value })),
+    { xuong: '', nguong: 50 },
+  ]);
 }
 function thongBaoVanHanh(chu, loi) {
   const tb = document.getElementById('thong-bao-van-hanh');
@@ -1390,11 +1438,16 @@ async function luuCauHinhVanHanh() {
   const so = id => Number(document.getElementById(id).value);
   const bat = id => document.getElementById(id).checked;
   try {
+    const doNguong = [...document.querySelectorAll('#vh-do-nguong-ds > div')]
+      .map(row => ({ xuong: row.querySelector('.vh-do-xuong').value.trim(), nguong: parseInt(row.querySelector('.vh-do-nguong').value) || 0 }))
+      .filter(x => x.xuong);
     await apiFetch('/van-hanh/cau-hinh', { method: 'POST', body: JSON.stringify({
       telegramChat: document.getElementById('vh-telegram').value.trim(),
       y6: { batVe: bat('vh-bat-ve'), gioVe: so('vh-gio-ve'), batChay: bat('vh-bat-chay'), gioChay: so('vh-gio-chay') },
       l2: { batR1: bat('vh-bat-r1'), ngayR1: so('vh-ngay-r1'), batR2: bat('vh-bat-r2'), ngayR2: so('vh-ngay-r2'), batR3: bat('vh-bat-r3'),
         trangThaiR3: [...document.querySelectorAll('.vh-r3:checked')].map(x => x.value) },
+      doNguong,
+      chuaInMaNguong: parseInt(document.getElementById('vh-chua-in-ma-nguong').value) || 0,
     }) });
     thongBaoVanHanh('Đã lưu.');
   } catch (e) { thongBaoVanHanh('Lỗi: ' + e.message, true); }

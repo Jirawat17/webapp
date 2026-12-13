@@ -114,6 +114,10 @@ const THAO_TAC_DO = {
   'GET /api/orders/:sttKey': 'Mở chi tiết đơn',
   'GET /api/reports/pdf': 'In phiếu đơn',
 };
+const NGUONG_BAO_CHAM_MS = 5000; // G2: cảnh báo khi endpoint chậm liên tiếp
+const N_LIEN_TIEP_CHAM = 10;
+const _truotEndpoint = new Map(); // thaoTac -> số ms của 10 lượt gần nhất
+const _lucBaoChamEndpoint = new Map(); // thaoTac -> lúc gửi Telegram gần nhất
 function ghiThoiGianNeuCanDo(req, ms, ma) {
   if (!req.route) return;
   const thaoTac = THAO_TAC_DO[`${req.method} ${req.baseUrl || ''}${req.route.path === '/' ? '' : req.route.path}`];
@@ -121,6 +125,22 @@ function ghiThoiGianNeuCanDo(req, ms, ma) {
   try {
     require('./nhatKyDbService').ghiThoiGianApi(require('./dateUtils').thoiGianVNISOString(), thaoTac, ms, ma);
   } catch (e) { /* đo lỗi không được làm hỏng lượt gọi */ }
+  // G2: theo dõi chậm liên tiếp
+  if (ma >= 400) return; // chỉ tính lượt thành công
+  const truot = _truotEndpoint.get(thaoTac) || [];
+  truot.push(ms);
+  if (truot.length > N_LIEN_TIEP_CHAM) truot.shift();
+  _truotEndpoint.set(thaoTac, truot);
+  if (truot.length === N_LIEN_TIEP_CHAM && truot.every(t => t >= NGUONG_BAO_CHAM_MS)) {
+    const bayGio = Date.now();
+    if (bayGio - (_lucBaoChamEndpoint.get(thaoTac) || 0) >= 3600000) { // 1 giờ cooldown
+      _lucBaoChamEndpoint.set(thaoTac, bayGio);
+      const avg = Math.round(truot.reduce((s, t) => s + t, 0) / truot.length / 1000 * 10) / 10;
+      setImmediate(() => { // không chặn response
+        try { require('./vanHanhService').guiTinVanHanh(`⚠️ <b>Endpoint chậm</b>: ${String(thaoTac).replace(/</g, '&lt;')} — ${N_LIEN_TIEP_CHAM} lượt liên tiếp trung bình ${avg}s (ngưỡng ${NGUONG_BAO_CHAM_MS / 1000}s).`); } catch (e) { /* bỏ */ }
+      });
+    }
+  }
 }
 const motDong = s => String(s).replace(/\s+/g, ' ').trim().slice(0, 300);
 function ghiLuotApi(req, res, next) {

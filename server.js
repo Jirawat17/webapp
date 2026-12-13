@@ -83,6 +83,10 @@ app.use('/api/doanh-thu', require('./routes/doanhThu'));
 app.use('/api/chi-phi', require('./routes/chiPhi'));
 app.use('/api/ticker', require('./routes/ticker'));
 app.use('/api/ping', require('./routes/doMang')); // đo tốc độ mạng từ trình duyệt — chấm báo mạng trên menu mọi trang (16/10/2026)
+app.get('/api/phien-ban', (req, res) => {
+  const p = require('./services/phienBanService');
+  res.json({ phienBanApp: p.phienBanApp, maCode: p.maCode, khoiDongLuc: p.khoiDongLuc, moTa: p.moTa });
+});
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -130,4 +134,5 @@ require('./services/vanHanhService').batDauLichVanHanh(); // Y6 + L2 (11/10/2026
 // Bật lịch backup SQLite (bổ sung 22/09/2026, theo yêu cầu người dùng — data/ trước đây không có
 // cơ chế backup nào, xem services/backupDbService.js).
 require('./services/backupDbService').batDauLichBackup();
+require('./services/backupToDriveService').batDauLichBackupDrive(); // backup SQLite .db → Google Drive 2h/lần (13/12/2026)
 require('./services/etsySyncJob').batDauLichEtsy(); // Etsy sync job — tự khởi động nếu đã authorize (30/11/2026)

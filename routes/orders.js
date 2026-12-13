@@ -353,12 +353,16 @@ router.get('/thong-ke-nhanh', async (req, res) => {
   const demCanhBao = { VANG: 0, CAM: 0, DO: 0 };
   const dangChayMay = {};
   const dangVeFile = {};
+  const doTheoXuong = {};
+  let chuaInMa = 0;
   for (const r of list) {
     if (r.CanhBao && demCanhBao[r.CanhBao] !== undefined) demCanhBao[r.CanhBao]++;
+    if (r.CanhBao === 'DO' && r.XUONG) doTheoXuong[r.XUONG] = (doTheoXuong[r.XUONG] || 0) + 1;
     if (r.NguoiVanHanh) dangChayMay[r.NguoiVanHanh] = (dangChayMay[r.NguoiVanHanh] || 0) + 1;
     if (r.NguoiVeFile) dangVeFile[r.NguoiVeFile] = (dangVeFile[r.NguoiVeFile] || 0) + 1;
+    if (r.TRANG_THAI_XUONG === 'Chưa in mã') chuaInMa++;
   }
-  res.json({ demCanhBao, dangChayMay, dangVeFile });
+  res.json({ demCanhBao, dangChayMay, dangVeFile, doTheoXuong, chuaInMa });
 });
 
 // Chuyển trạng thái HÀNG LOẠT cho nhiều đơn cùng lúc — chọn tự do bất kỳ trong 10 giá trị TRANG_THAI_XUONG,
