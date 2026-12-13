@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Quét QR — Xưởng Thêu</title>
-<link rel="stylesheet" href="/css/style.css?v=113">
+<link rel="stylesheet" href="/css/style.css?v=114">
 <script src="/js/theme.js?v=104"></script>
 <style>
 /* Tự ẩn header khi cuộn xuống, hiện lại khi cuộn lên — chỉ áp dụng riêng cho trang Quét QR
@@ -616,7 +616,7 @@ async function batDauCamera(onScan, qrboxSize, tuyChon = {}) {
     try {
       // Mã đọc được lúc đang có hộp thoại mở (api.js#dangMoHopThoai) -> bỏ qua: hộp của app không dừng camera như alert() của
       // trình duyệt trước đây, không để đơn bị xử lý phía sau hộp người dùng đang đọc. Đóng hộp xong camera đọc lại bình thường.
-      await scanner.start({ facingMode }, { fps: 10, qrbox: qrboxSize || 260, ...(aspectRatio ? { aspectRatio } : {}) },
+      await scanner.start({ facingMode }, { fps: 10, qrbox: qrboxSize || 200, ...(aspectRatio ? { aspectRatio } : {}) },
         (...thamSo) => { if (!dangMoHopThoai()) onScan(...thamSo); });
       capNhatHoTroFlash();
       console.log(`[Camera] Mở camera thành công sau ${Date.now() - gioBatDau}ms (facingMode=${facingMode})`);
