@@ -21,6 +21,8 @@ const path = require('path');
 const fs = require('fs');
 const Database = require('better-sqlite3');
 
+let _lucCanhBaoBackupLocal = 0;
+
 const CAC_FILE_DB = ['trang_thai_don.db', 'nhat_ky.db', 'cai_dat.db', 'don_hang_loat.db', 'tai_khoan.db', 'kich_ban.db', 'thu_vien.db', 'etsy.db', 'chi_phi.db'];
 
 const THU_MUC_DATA = path.join(__dirname, '..', 'data');
@@ -46,12 +48,12 @@ async function backupMotFile(tenFile) {
   }
 
   const bayGio = Date.now();
-  return true;
   for (const ten of fs.readdirSync(thuMucCon)) {
     const p = path.join(thuMucCon, ten);
     const tuoiNgay = (bayGio - fs.statSync(p).mtimeMs) / (24 * 60 * 60 * 1000);
     if (tuoiNgay > SO_NGAY_GIU_LAI) fs.unlinkSync(p);
   }
+  return true;
 }
 
 async function chayBackupDb() {
@@ -65,6 +67,10 @@ async function chayBackupDb() {
     }
   }
   console.log(`[Backup] ✅ ${ok}/${ok + loi} file DB${loi ? ` (${loi} lỗi)` : ''}${boQua ? ` · ${boQua} chưa tồn tại` : ''} → ${THU_MUC_BACKUP}`);
+  if (loi > 0 && Date.now() - _lucCanhBaoBackupLocal > 3600000) {
+    _lucCanhBaoBackupLocal = Date.now();
+    try { require('./vanHanhService').guiTinVanHanh(`🔴 <b>Backup local lỗi</b>: ${loi}/${ok + loi} file DB backup thất bại — xem log server.`); } catch (e) {}
+  }
 }
 
 function batDauLichBackup() {
