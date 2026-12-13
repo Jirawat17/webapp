@@ -60,7 +60,7 @@ function batDauLamMoiNen() {
 async function getAll({ docThat = false, ttlMs = TUOI_DU_MOI_MS } = {}) {
   const { headers, rows: rowsSheet } = docThat ? await docSheetThat() : await readTabCached(TAB, ttlMs);
   // Gộp đơn từ External API vào cùng danh sách Sheet (01/12/2026)
-  const rowsNgoai = (() => { try { return require('./externalOrderDbService').layTatCaDonHangNgoai(); } catch { return []; } })();
+  const rowsNgoai = (() => { try { return require('./externalOrderDbService').layTatCaDonHangNgoai(); } catch (err) { console.error('[Orders] Lỗi đọc đơn ngoài:', err.message); return []; } })();
   const rows = [...rowsSheet, ...rowsNgoai];
   const banDoTrangThai = trangThaiDbService.layTatCa();
   const rowsGop = rows

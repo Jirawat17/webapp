@@ -29,7 +29,7 @@ const SO_NGAY_GIU_LAI = 7; // backup mỗi giờ x 7 ngày = tối đa 168 bản
 
 async function backupMotFile(tenFile) {
   const nguon = path.join(THU_MUC_DATA, tenFile);
-  if (!fs.existsSync(nguon)) return; // tính năng tương ứng chưa từng dùng lần nào (chưa tạo file) — bỏ qua, không lỗi
+  if (!fs.existsSync(nguon)) return false; // tính năng tương ứng chưa từng dùng lần nào (chưa tạo file) — bỏ qua, không lỗi
 
   const tenKhongDuoi = tenFile.replace(/\.db$/, '');
   const thuMucCon = path.join(THU_MUC_BACKUP, tenKhongDuoi);
@@ -46,6 +46,7 @@ async function backupMotFile(tenFile) {
   }
 
   const bayGio = Date.now();
+  return true;
   for (const ten of fs.readdirSync(thuMucCon)) {
     const p = path.join(thuMucCon, ten);
     const tuoiNgay = (bayGio - fs.statSync(p).mtimeMs) / (24 * 60 * 60 * 1000);
@@ -54,17 +55,16 @@ async function backupMotFile(tenFile) {
 }
 
 async function chayBackupDb() {
-  let ok = 0, loi = 0;
+  let ok = 0, boQua = 0, loi = 0;
   for (const tenFile of CAC_FILE_DB) {
     try {
-      await backupMotFile(tenFile);
-      ok++;
+      (await backupMotFile(tenFile)) ? ok++ : boQua++;
     } catch (err) {
       loi++;
       console.error(`[Backup] Lỗi backup ${tenFile}:`, err.message);
     }
   }
-  console.log(`[Backup] ✅ ${ok}/${CAC_FILE_DB.length} file DB${loi ? ` (${loi} lỗi)` : ''} → ${THU_MUC_BACKUP}`);
+  console.log(`[Backup] ✅ ${ok}/${ok + loi} file DB${loi ? ` (${loi} lỗi)` : ''}${boQua ? ` · ${boQua} chưa tồn tại` : ''} → ${THU_MUC_BACKUP}`);
 }
 
 function batDauLichBackup() {
