@@ -1474,6 +1474,7 @@ async function apDungChiDinhNguoiVeFile() {
   nutApDungVeFile.textContent = 'Áp dụng';
   if (ketQuaVeFile.daHuy) ketQuaVeFile.thanhCong.forEach(sttKey => donDaChonSet.delete(sttKey));
   else donDaChonSet.clear();
+  capNhatThanhHanhDong();
   await taiDon();
 }
 
@@ -1547,6 +1548,7 @@ async function muaTrackingHangLoat(duongDan, idNut, ten) {
   nutApDung.innerHTML = nhanGoc;
   if (ketQua.daHuy) daMua.forEach(sttKey => donDaChonSet.delete(sttKey));
   else donDaChonSet.clear();
+  capNhatThanhHanhDong();
   await taiDon();
 }
 
@@ -1988,6 +1990,7 @@ async function themVaoDonHangLoat() {
   }
 
   donDaChonSet.clear();
+  capNhatThanhHanhDong();
   await taiDon();
 }
 
@@ -2133,6 +2136,7 @@ async function inMaPhoiDonDangChon(nut) {
   nut.disabled = false;
   nut.innerHTML = nhanGoc;
   donDaChonSet.clear();
+  capNhatThanhHanhDong();
   await taiDon();
 }
 </script>
