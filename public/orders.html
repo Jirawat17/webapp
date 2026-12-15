@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Đơn hàng — Xưởng Thêu</title>
-<link rel="stylesheet" href="/css/style.css?v=118">
+<link rel="stylesheet" href="/css/style.css?v=119">
 <script src="/js/theme.js?v=104"></script>
 </head>
 <body>
@@ -58,6 +58,7 @@
   <!-- Cảnh báo đơn đã thử TỰ ĐỘNG mua tracking 10 lần không được -> chuyển mua thủ công (30/09/2026) — chỉ vai trò có menu
        Tracking; API tự chặn vai trò khác (routes/tracking.js GET /canh-bao-thu-cong). -->
   <div id="canh-bao-thu-cong" style="display:none"></div>
+  <div id="canh-bao-in-nhieu-lan" style="display:none"></div>
 
   <div id="panel-danh-uu-tien" class="panel-dieu-khien" style="display:none">
     <div class="inline-form" style="align-items:flex-end">
@@ -416,6 +417,7 @@ let user; // promote lên module-level (bổ sung 13/09/2026) — renderDanhSach
   if (!user) return;
   renderNav(user, 'orders');
   taiCanhBaoThuCong(); // chạy nền, không chặn tải danh sách
+  taiCanhBaoIn(); // chạy nền
   taiTomTatCanhBao(); // chạy nền
   mauTheoXuong = await taiMauTheoXuong();
   // Tải sớm, dùng chung cho các ô liên quan Xưởng bên dưới (admin: chỉ các Xưởng mình phụ trách; superadmin: tất cả).
@@ -808,6 +810,72 @@ function veCanhBaoThuCong() {
     </div>`;
 }
 
+// ---------- Cảnh báo đơn in nhiều lần (15/12/2026) ----------
+let _dsCanhBaoIn = [];
+async function taiCanhBaoIn() {
+  try { _dsCanhBaoIn = await apiFetch('/orders/canh-bao-in'); } catch (e) { return; }
+  veCanhBaoIn();
+}
+function veCanhBaoIn() {
+  const el = document.getElementById('canh-bao-in-nhieu-lan');
+  if (!_dsCanhBaoIn.length) { el.style.display = 'none'; return; }
+  const gio = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' }); };
+  const ngay = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' }); };
+  const thu = docThuGonCanhBaoIn();
+  const nut = `<button type="button" onclick="batTatCanhBaoIn()" style="margin-left:auto;background:transparent;border:1px solid currentColor;color:inherit;border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer;white-space:nowrap">${thu ? 'Hiện ▾' : 'Thu gọn ▴'}</button>`;
+  el.style.display = '';
+  if (thu) {
+    el.innerHTML = `<div style="background:#fff3e0;color:#e65100;border:2px solid #e65100;border-radius:8px;padding:4px 10px;margin-bottom:8px;display:flex;gap:8px;align-items:center;font-weight:700">
+      ${icon('printer', { size: 18 })} ${_dsCanhBaoIn.length} đơn đã in nhiều hơn 1 lần ${nut}</div>`;
+    return;
+  }
+  el.innerHTML = `
+    <div style="background:#fff3e0;color:#e65100;border:3px solid #e65100;border-radius:8px;padding:14px 16px;margin-bottom:12px">
+      <div style="font-size:1.1rem;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${icon('printer', { size: 20 })} CÁC ĐƠN ĐÃ IN NHIỀU HƠN 1 LẦN (${_dsCanhBaoIn.length}) ${nut}</div>
+      <ul style="margin:8px 0 0;padding:0;list-style:none">
+        ${_dsCanhBaoIn.map(d => `
+          <li style="display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid rgba(230,81,0,0.2);flex-wrap:wrap">
+            <a href="/order.html?stt=${encodeURIComponent(d.stt_key)}" style="font-weight:700;color:inherit">${escapeHtml(d.stt_key)}</a>
+            <span style="flex:1;min-width:0">— đã in ${d.so_lan} lần (gần nhất: ${escapeHtml(d.nguoi_in_gan_nhat || '?')}, ${ngay(d.thoi_gian_gan_nhat)} ${gio(d.thoi_gian_gan_nhat)})</span>
+            <button type="button" onclick="boQuaCanhBaoInDon('${escapeHtml(d.stt_key)}', ${d.so_lan})" style="background:transparent;border:1px solid currentColor;color:inherit;border-radius:6px;padding:1px 8px;cursor:pointer;white-space:nowrap;font-size:0.85rem">Bỏ qua</button>
+          </li>`).join('')}
+      </ul>
+    </div>`;
+}
+const KHOA_THU_GON_CANH_BAO_IN = 'donHang.canhBaoIn.thuGon';
+function docThuGonCanhBaoIn() {
+  try { return !!JSON.parse(localStorage.getItem(KHOA_THU_GON_CANH_BAO_IN)); } catch (e) { return false; }
+}
+function batTatCanhBaoIn() {
+  try { localStorage.setItem(KHOA_THU_GON_CANH_BAO_IN, JSON.stringify(!docThuGonCanhBaoIn())); } catch (e) { /* bỏ qua */ }
+  veCanhBaoIn();
+}
+async function boQuaCanhBaoInDon(sttKey, soLan) {
+  try { await apiFetch(`/orders/bo-qua-canh-bao-in/${encodeURIComponent(sttKey)}`, { method: 'POST', body: JSON.stringify({ soLan }) }); } catch (e) { alert(e.message); return; }
+  _dsCanhBaoIn = _dsCanhBaoIn.filter(d => d.stt_key !== sttKey);
+  veCanhBaoIn();
+  capNhatBadgesIn();
+}
+
+let _thongKeIn = {};
+async function capNhatBadgesIn() {
+  const els = document.querySelectorAll('[data-badge-in]');
+  if (!els.length) return;
+  const sttKeys = [...new Set([...els].map(e => e.dataset.badgeIn))];
+  try { _thongKeIn = await apiFetch('/orders/thong-ke-in?sttKeys=' + sttKeys.join(',')); } catch (e) { return; }
+  for (const el of els) {
+    const tk = _thongKeIn[el.dataset.badgeIn];
+    if (!tk || tk.soLan < 2) { el.innerHTML = ''; continue; }
+    const d = new Date(tk.thoiGianGanNhat);
+    const gio = isNaN(d) ? '' : d.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
+    el.innerHTML = `<span class="badge" style="background:#e65100;color:#fff;cursor:default" title="In ${tk.soLan} lần, gần nhất: ${escapeHtml(tk.nguoiInGanNhat || '?')} ${gio}">🖨 ${tk.soLan} · ${escapeHtml((tk.nguoiInGanNhat || '?').split(' ')[0])} ${gio}</span>`;
+  }
+}
+async function ghiLichSuIn(sttKeys, loaiIn) {
+  try { await apiFetch('/orders/log-in-don', { method: 'POST', body: JSON.stringify({ sttKeys, loaiIn }) }); } catch (e) { /* silent */ }
+  taiCanhBaoIn();
+}
+
 // Số mũi chỉ (07/10/2026): 2 ô Từ/Đến là PHẦN PHỤ của ô "loc-so-mui" (chỉ dùng khi chọn "Tuỳ chọn khoảng") — xoá cùng mọi ô lọc
 // nhưng không đếm riêng vào "Lọc (N)".
 const VAI_TRO_SO_MUI = ['admin', 'superadmin', 've_file'];
@@ -1080,6 +1148,7 @@ function renderDanhSachDon() {
             <span class="badge trang-thai-info" title="Cập nhật lúc ${escapeHtml(o.THOI_GIAN_CAP_NHAT_TRACKING || '')}">${icon('package', {size:14})} ${escapeHtml(o.TRANG_THAI_TRACKING)}</span>` : ''}
           ${laAdmin(user.vaiTro) ? `
             <span class="badge trang-thai-info">${icon('package', {size:14})} Xưởng: <strong>${escapeHtml(o.XUONG || '(chưa gán)')}</strong></span>` : ''}
+          <span data-badge-in="${escapeHtml(o.STT_Key)}"></span>
         </div>
         ${o.NhomNhieuAo && !o.NhomNhieuAo.donMua ? `
           <div class="meta" style="color:var(--color-danger-text)">Đã mua Tracking: <strong>${escapeHtml(o.DA_MUA_TRACKING)}</strong> — ${escapeHtml(o.LyDoDaMuaTracking)}</div>` : ''}
@@ -1091,6 +1160,7 @@ function renderDanhSachDon() {
 
   capNhatCheckboxChonTatCa();
   capNhatThanhHanhDong();
+  capNhatBadgesIn(); // chạy nền
 }
 
 function taiThemDon() {
@@ -2005,7 +2075,7 @@ async function inDonDangChon(nut) {
   nut.innerHTML = icon('spinner', { className: 'icon-spin', size: 18 }) + ' Đang tạo file...';
 
   const kq = await inDonHangLoatCoTienDo(nut, nhanGoc, { sttKeys: danhSach, ...layBoLocDangDung() });
-  if (kq.ok) await chuyenDaInMaSauKhiIn(danhSach);
+  if (kq.ok) { await ghiLichSuIn(danhSach, 'don'); await chuyenDaInMaSauKhiIn(danhSach); }
 }
 
 // In ĐƠN xong (file đã tải về THÀNH CÔNG) -> chuyển "Chưa in mã" sang "Đã in mã" (07/10/2026, theo yêu cầu người dùng) — dùng
@@ -2066,7 +2136,7 @@ async function inDonTuFilePhoi(input) {
   if (!kq.sttKeys.length) return xong();
   nut.innerHTML = icon('spinner', { className: 'icon-spin', size: 18 }) + ' Đang tạo file...';
   const kqIn = await inDonHangLoatCoTienDo(nut, nhanGoc, { sttKeys: kq.sttKeys, giuThuTu: true });
-  if (kqIn.ok) await chuyenDaInMaSauKhiIn(kq.sttKeys);
+  if (kqIn.ok) { await ghiLichSuIn(kq.sttKeys, 'don_tu_file_phoi'); await chuyenDaInMaSauKhiIn(kq.sttKeys); }
 }
 
 // Nút gộp "IN DANH SÁCH PHÔI + IN ĐƠN" (nhãn rút gọn 29/09/2026, chức năng giữ nguyên) — làm 1 lần cả 3 việc:
@@ -2135,6 +2205,7 @@ async function inMaPhoiDonDangChon(nut) {
   document.querySelectorAll('.nhanh-phoi-ve-file, #nut-ap-dung').forEach(b => b.disabled = false);
   nut.disabled = false;
   nut.innerHTML = nhanGoc;
+  if (ketQuaInDon.ok) ghiLichSuIn(danhSach, 'phoi_va_don');
   donDaChonSet.clear();
   capNhatThanhHanhDong();
   await taiDon();

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Chi tiết đơn hàng — Xưởng Thêu</title>
-<link rel="stylesheet" href="/css/style.css?v=117">
+<link rel="stylesheet" href="/css/style.css?v=119">
 <script src="/js/theme.js?v=104"></script>
 <style>
 /* Ô "Nhập mã đơn" (04/10/2026, theo yêu cầu người dùng): gấp 3 cỡ cũ (160x21px, chữ 13,3px) cả rộng, cao, cỡ chữ; chữ gõ vào
@@ -317,12 +317,28 @@ async function taiChiTiet() {
             </div>`).join('') || '<p>Chưa có lịch sử.</p>'}
         </div>
       </div>`}
+      <div>
+        <h3>Lịch sử in đơn</h3>
+        <div id="lich-su-in-don" style="color:var(--color-text-muted);font-size:0.9rem">Đang tải...</div>
+      </div>
     </div>
   `;
   renderKhuVucThaoTac(don);
   taiKhoiEmb();
   hienThietKeGiong();
   hienCanhBaoPng();
+  taiLichSuInDon();
+}
+
+async function taiLichSuInDon() {
+  const el = document.getElementById('lich-su-in-don');
+  if (!el) return;
+  let ds;
+  try { ds = await apiFetch('/orders/' + encodeURIComponent(sttKey) + '/lich-su-in'); } catch (e) { el.textContent = ''; return; }
+  if (!ds.length) { el.textContent = 'Chưa có lịch sử in.'; return; }
+  const gio = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+  const loai = { don: 'In đơn', don_tu_file_phoi: 'In đơn từ file phôi', phoi_va_don: 'In phôi + đơn' };
+  el.innerHTML = `<ol style="margin:4px 0;padding-left:20px">${ds.map((r, i) => `<li${i === 0 ? ' style="font-weight:700"' : ''}>${gio(r.thoi_gian)} — ${escapeHtml(r.nguoi_in || '?')} (${escapeHtml(loai[r.loai_in] || r.loai_in)})</li>`).join('')}</ol>`;
 }
 
 // U2 Đối chiếu ảnh (11/10/2026, theo yêu cầu người dùng — spec 2026-10-04-21-tinh-nang-design.md mục 11): xem cạnh nhau mọi ảnh của

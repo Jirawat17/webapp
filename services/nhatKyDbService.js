@@ -712,4 +712,57 @@ module.exports = {
   layHoatDongHoaDon, layHoatDongNguoiDung, layHoatDongNhomNguoi, layHoatDongTheoLoai,
   ghiNhatKyQuetHangLoat, xoaNhatKyQuetHangLoatTheoDon,
   ghiLogsTracking, layTatCaLogsTracking, xoaLogsTrackingTheoDon,
+  ghiInDon, layThongKeIn, layDanhSachCanhBaoIn, layLichSuInDon, boQuaCanhBaoIn,
 };
+
+// ---------- LichSuInDon — theo dõi số lần in đơn (thêm 15/12/2026) ----------
+db.exec(`CREATE TABLE IF NOT EXISTS lich_su_in_don (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  stt_key TEXT NOT NULL,
+  nguoi_in TEXT NOT NULL DEFAULT '',
+  thoi_gian TEXT NOT NULL DEFAULT '',
+  loai_in TEXT NOT NULL DEFAULT 'don'
+)`);
+db.exec(`CREATE INDEX IF NOT EXISTS idx_lsid_stt_key ON lich_su_in_don(stt_key)`);
+db.exec(`CREATE TABLE IF NOT EXISTS in_don_bo_qua (
+  stt_key TEXT PRIMARY KEY,
+  bo_qua_tai_so_lan INTEGER NOT NULL DEFAULT 0
+)`);
+
+const _cauGhiInDon = db.prepare(`INSERT INTO lich_su_in_don (stt_key, nguoi_in, thoi_gian, loai_in) VALUES (?, ?, ?, ?)`);
+function ghiInDon(sttKey, nguoiIn, loaiIn) {
+  _cauGhiInDon.run(sttKey, nguoiIn || '', new Date().toISOString(), loaiIn || 'don');
+}
+
+function layThongKeIn(sttKeys) {
+  if (!sttKeys || !sttKeys.length) return {};
+  const ph = sttKeys.map(() => '?').join(',');
+  const rows = db.prepare(`
+    SELECT l.stt_key, COUNT(*) as so_lan,
+      MAX(l.thoi_gian) as thoi_gian_gan_nhat,
+      (SELECT nguoi_in FROM lich_su_in_don WHERE stt_key = l.stt_key ORDER BY thoi_gian DESC LIMIT 1) as nguoi_in_gan_nhat
+    FROM lich_su_in_don l WHERE l.stt_key IN (${ph}) GROUP BY l.stt_key
+  `).all(...sttKeys);
+  const r = {};
+  for (const row of rows) r[row.stt_key] = { soLan: row.so_lan, thoiGianGanNhat: row.thoi_gian_gan_nhat, nguoiInGanNhat: row.nguoi_in_gan_nhat };
+  return r;
+}
+
+function layDanhSachCanhBaoIn() {
+  return db.prepare(`
+    SELECT l.stt_key, COUNT(*) as so_lan,
+      MAX(l.thoi_gian) as thoi_gian_gan_nhat,
+      (SELECT nguoi_in FROM lich_su_in_don WHERE stt_key = l.stt_key ORDER BY thoi_gian DESC LIMIT 1) as nguoi_in_gan_nhat
+    FROM lich_su_in_don l LEFT JOIN in_don_bo_qua b ON b.stt_key = l.stt_key
+    GROUP BY l.stt_key HAVING COUNT(*) >= 2 AND COUNT(*) > COALESCE(b.bo_qua_tai_so_lan, 0)
+    ORDER BY COUNT(*) DESC, MAX(l.thoi_gian) DESC
+  `).all();
+}
+
+function layLichSuInDon(sttKey) {
+  return db.prepare(`SELECT nguoi_in, thoi_gian, loai_in FROM lich_su_in_don WHERE stt_key = ? ORDER BY thoi_gian DESC`).all(sttKey);
+}
+
+function boQuaCanhBaoIn(sttKey, soLan) {
+  db.prepare(`INSERT OR REPLACE INTO in_don_bo_qua (stt_key, bo_qua_tai_so_lan) VALUES (?, ?)`).run(sttKey, soLan || 0);
+}

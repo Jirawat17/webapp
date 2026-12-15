@@ -21,6 +21,7 @@ const { requireLogin, laAdmin, laSuperAdmin } = require('../middleware/auth');
 const { xoaDuLieuDon } = require('../services/xoaDuLieuDonService');
 const sheetSellerService = require('../services/sheetSellerService');
 const { layMauTheoXuong, datMauXuong, themXuong, xoaXuong, doiTenXuong, layTeamXuongMacDinh, ganTeamXuongMacDinh } = require('../services/caiDatDbService');
+const { ghiInDon, layThongKeIn, layDanhSachCanhBaoIn, layLichSuInDon, boQuaCanhBaoIn } = require('../services/nhatKyDbService');
 
 router.use(requireLogin);
 
@@ -1179,6 +1180,29 @@ router.get('/tra-ma', async (req, res) => {
   if (!row) return res.status(404).json({ error: `Không tìm thấy đơn ${ma}` });
   res.json({ sttKey: row.STT_Key });
 });
+
+// ---------- Lịch sử in đơn (15/12/2026) ----------
+router.post('/log-in-don', (req, res) => {
+  const { sttKeys, loaiIn } = req.body;
+  if (!Array.isArray(sttKeys) || !sttKeys.length) return res.status(400).json({ error: 'sttKeys required' });
+  const nguoiIn = req.session.user.ten || '';
+  sttKeys.forEach(k => ghiInDon(k, nguoiIn, loaiIn || 'don'));
+  res.json({ ok: true });
+});
+
+router.get('/canh-bao-in', (req, res) => res.json(layDanhSachCanhBaoIn()));
+
+router.get('/thong-ke-in', (req, res) => {
+  const sttKeys = (req.query.sttKeys || '').split(',').filter(Boolean);
+  res.json(layThongKeIn(sttKeys));
+});
+
+router.post('/bo-qua-canh-bao-in/:sttKey', (req, res) => {
+  boQuaCanhBaoIn(req.params.sttKey, Number(req.body.soLan) || 0);
+  res.json({ ok: true });
+});
+
+router.get('/:sttKey/lich-su-in', (req, res) => res.json(layLichSuInDon(req.params.sttKey)));
 
 router.get('/:sttKey', async (req, res) => {
   const { rows } = await orderService.getAll();
