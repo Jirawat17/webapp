@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Đơn hàng — Xưởng Thêu</title>
-<link rel="stylesheet" href="/css/style.css?v=117">
+<link rel="stylesheet" href="/css/style.css?v=118">
 <script src="/js/theme.js?v=104"></script>
 </head>
 <body>
@@ -1172,6 +1172,7 @@ async function apDungNhanh(cot, trangThaiMoi, nut) {
   // đang được chọn để bấm lại là tiếp tục ngay. Không hủy (chạy hết danh sách): bỏ chọn toàn bộ như cũ.
   if (ketQua.daHuy) ketQua.thanhCong.forEach(sttKey => donDaChonSet.delete(sttKey));
   else donDaChonSet.clear();
+  capNhatThanhHanhDong();
   await taiDon();
 }
 
@@ -1212,6 +1213,7 @@ async function apDungChuyenTrangThai() {
   nutApDung.textContent = 'Áp dụng';
   if (ketQua.daHuy) ketQua.thanhCong.forEach(sttKey => donDaChonSet.delete(sttKey));
   else donDaChonSet.clear();
+  capNhatThanhHanhDong();
   await taiDon();
 }
 
@@ -1256,6 +1258,7 @@ async function apDungChiDinhNguoiChayMay() {
   nutApDung.textContent = 'Áp dụng';
   if (ketQua.daHuy) ketQua.thanhCong.forEach(sttKey => donDaChonSet.delete(sttKey));
   else donDaChonSet.clear();
+  capNhatThanhHanhDong();
   await taiDon();
 }
 
@@ -1303,6 +1306,7 @@ async function apDungGanXuong() {
   nutApDung.textContent = 'Áp dụng';
   if (ketQua.daHuy) ketQua.thanhCong.forEach(sttKey => donDaChonSet.delete(sttKey));
   else donDaChonSet.clear();
+  capNhatThanhHanhDong();
   await taiDon();
 }
 
@@ -1345,6 +1349,7 @@ async function apDungDanhDauUuTien(uuTien, nut) {
   nut.innerHTML = nhanGoc;
   if (ketQua.daHuy) ketQua.thanhCong.forEach(sttKey => donDaChonSet.delete(sttKey));
   else donDaChonSet.clear();
+  capNhatThanhHanhDong();
   await taiDon();
 }
 
@@ -1406,6 +1411,7 @@ async function apDungXoaDuLieuDon(nut) {
   nut.innerHTML = nhanGoc;
   if (ketQua.daHuy) ketQua.thanhCong.forEach(sttKey => donDaChonSet.delete(sttKey));
   else donDaChonSet.clear();
+  capNhatThanhHanhDong();
   await taiDon();
 }
 
