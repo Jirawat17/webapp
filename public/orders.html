@@ -2205,7 +2205,7 @@ async function inMaPhoiDonDangChon(nut) {
   document.querySelectorAll('.nhanh-phoi-ve-file, #nut-ap-dung').forEach(b => b.disabled = false);
   nut.disabled = false;
   nut.innerHTML = nhanGoc;
-  if (ketQuaInDon.ok) ghiLichSuIn(danhSach, 'phoi_va_don');
+  if (ketQuaInDon.ok) await ghiLichSuIn(danhSach, 'phoi_va_don');
   donDaChonSet.clear();
   capNhatThanhHanhDong();
   await taiDon();
