@@ -6,6 +6,7 @@ const {
   inLabelChoDon, muaTrackingVaInLabelChoDon, capNhatTrangThaiTrackingChoDon,
   layCauHinhQuetTrangThai, luuCauHinhQuetTrangThai, SO_PHUT_QUET_TRANG_THAI_TOI_THIEU,
   layDonChuyenThuCong, layDonBatThuongTracking, choTuDongThuLai, suaThongTinGke, suaThongTinKl,
+  _dungChoHangKhac,
 } = require('../services/trackingAutoService');
 const caiDatDbService = require('../services/caiDatDbService');
 const {
@@ -410,6 +411,55 @@ router.post('/thong-tin-kl', coMenuTracking, async (req, res) => {
   const loi = suaThongTinKl(row, req.session.user, truong, giaTri);
   if (loi) return res.status(400).json({ error: loi });
   res.json({ ok: true });
+});
+
+// USPS User ID: đọc từ DB (ưu tiên) hoặc .env (fallback).
+function layUspsUserId() {
+  const dong = caiDatDbService.layCauHinhTracking();
+  return (dong && dong.UspsApiUserId) || process.env.USPS_API_USER_ID || '';
+}
+
+// GET/POST User ID USPS — CHỈ superadmin, dùng ở settings.html.
+router.get('/usps-user-id', requireExactRole('superadmin'), (req, res) => {
+  res.json({ userId: layUspsUserId() });
+});
+router.post('/usps-user-id', requireExactRole('superadmin'), (req, res) => {
+  const userId = String(req.body.userId || '').trim();
+  caiDatDbService.datCauHinhTracking({ UspsApiUserId: userId });
+  res.json({ ok: true });
+});
+
+// Tra địa chỉ USPS cho đơn KL lỗi AddressVerificationError (16/12/2026, theo yêu cầu người dùng) —
+// chỉ đọc, không lưu; trả địa chỉ chuẩn hóa USPS về frontend.
+router.get('/tra-usps-kl/:sttKey', coMenuTracking, async (req, res) => {
+  const userId = layUspsUserId();
+  if (!userId) return res.status(503).json({ error: 'Chưa cấu hình USPS User ID trong Settings → Tài khoản KL — đăng ký miễn phí tại registration.shippingapis.com' });
+  const { rows } = await orderService.getAll({ docThat: true });
+  const row = rows.find(r => r.STT_Key === req.params.sttKey);
+  if (!row || !orderService.coQuyenTheoXuong(req.session.user, row)) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
+  const r2 = _dungChoHangKhac.apDungThongTinKl(row, []);
+  const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  let zip5 = String(r2.MA_ZIPCODE || '').trim();
+  if (/^\d{4}(-\d{4})?$/.test(zip5)) zip5 = '0' + zip5;
+  const xml = '<AddressValidateRequest USERID="' + esc(userId) + '"><Revision>1</Revision><Address ID="0"><Address1></Address1>'
+    + '<Address2>' + esc(String(r2.DIA_CHI_TEN_DUONG || '').trim()) + '</Address2>'
+    + '<City>' + esc(String(r2.DIA_CHI_TEN_TP || '').replace(/(\s*,)+$/, '').trim()) + '</City>'
+    + '<State>' + esc(String(r2.DIA_CHI_BANG || '').trim().toUpperCase().slice(0, 2)) + '</State>'
+    + '<Zip5>' + esc(zip5.slice(0, 5)) + '</Zip5><Zip4></Zip4></Address></AddressValidateRequest>';
+  const uspsRes = await fetch('https://production.shippingapis.com/ShippingAPI.dll?API=Verify&XML=' + encodeURIComponent(xml));
+  if (!uspsRes.ok) return res.status(502).json({ error: 'USPS trả về HTTP ' + uspsRes.status });
+  const text = await uspsRes.text();
+  const getTag = name => { const m = text.match(new RegExp('<' + name + '>([^<]*)</' + name + '>')); return m ? m[1].trim() : ''; };
+  const loi = getTag('Description');
+  if (loi) return res.json({ loi });
+  const zip4 = getTag('Zip4');
+  res.json({
+    diaChi: getTag('Address2'),
+    donVi: getTag('Address1'),
+    thanhPho: getTag('City'),
+    bang: getTag('State'),
+    zip: getTag('Zip5') + (zip4 ? '-' + zip4 : ''),
+  });
 });
 
 // Chạy 1 hàm xử lý (inLabelChoDon hoặc muaTrackingVaInLabelChoDon) cho từng đơn trong sttKeys — lỗi ở

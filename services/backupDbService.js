@@ -27,7 +27,7 @@ const CAC_FILE_DB = ['trang_thai_don.db', 'nhat_ky.db', 'cai_dat.db', 'don_hang_
 
 const THU_MUC_DATA = path.join(__dirname, '..', 'data');
 const THU_MUC_BACKUP = process.env.BACKUP_DIR || path.join(__dirname, '..', 'data-backups');
-const SO_NGAY_GIU_LAI = 7; // backup mỗi giờ x 7 ngày = tối đa 168 bản/file — đủ dùng, không phình đĩa vô hạn
+const SO_NGAY_GIU_LAI = 2; // backup mỗi giờ x 2 ngày = tối đa 48 bản/file — giảm từ 7 (nhat_ky.db ~600MB/bản x 168 = 100GB)
 
 async function backupMotFile(tenFile) {
   const nguon = path.join(THU_MUC_DATA, tenFile);

@@ -373,6 +373,14 @@
     <button type="button" class="btn-hanh-dong phu" id="btn-them-tk-kl" style="margin-top:var(--space-3)">+ Thêm tài khoản KL</button>
     <p class="st-ghi-chu-truong">Token: API key tạo ở trang KL (Accounts → Account API keys). Danh sách SKU: tải file Excel xuất từ mục Item Declarations trên trang KL (cột skuNumber, itemWeight). Mỗi đơn dùng SKU "US" + LOAI + KICH_THUOC (vd USHoodie2XL); cân nặng = cân nặng của SKU × Số lượng. Đơn không tìm thấy SKU sẽ KHÔNG mua được — thêm SKU trên trang KL rồi tải lại file.</p>
     <p id="thong-bao-kl" style="display:none"></p>
+    <h3 style="margin-top:var(--space-5)">USPS Web Tools (tra cứu địa chỉ)</h3>
+    <p class="st-ghi-chu-truong">Dùng khi đơn KL lỗi AddressVerificationError — nút "Tra USPS" ở trang Tracking gọi API này để gợi ý địa chỉ chuẩn USPS cho admin xác nhận. Đăng ký miễn phí (cấp User ID ngay sau khi đăng ký): <a href="https://registration.shippingapis.com/" target="_blank" rel="noopener">registration.shippingapis.com</a>.</p>
+    <div class="truong">
+      <label for="usps-user-id">USPS User ID</label>
+      <input id="usps-user-id" placeholder="Nhập User ID nhận được qua email từ USPS" autocomplete="off">
+    </div>
+    <button type="button" class="btn-hanh-dong" id="btn-luu-usps-user-id" onclick="luuUspsUserId()">Lưu USPS User ID</button>
+    <p id="thong-bao-usps" style="display:none"></p>
   </details>
 
   <!-- Tài khoản HPW theo Xưởng (22/10/2026, cùng khuôn Tài khoản KL). API routes/tracking.js /tai-khoan-hpw, CHỈ superadmin. Password KHÔNG
@@ -479,6 +487,7 @@
   document.getElementById('btn-gui-loi-bcl').onclick = () => guiNgayBaoCaoLog('btn-gui-loi-bcl', 'gui-loi-du-lieu');
   await taiCauHinhNenAnh();
   await taiMauXuong(); await taiTaiKhoanGke(); await taiTaiKhoanKl(); await taiTaiKhoanHpw(); await taiTeamXuong(); await taiNhomHang(); await taiTuMuaTheoXuong();
+  await taiUspsUserId();
   document.getElementById('btn-them-loai-hang').onclick = themLoaiHangMoi;
   document.getElementById('btn-luu-canh-bao').onclick = luuNguongCanhBao;
   document.getElementById('btn-luu-nen-anh').onclick = luuCauHinhNenAnh;
@@ -1311,6 +1320,24 @@ async function ganTaiKhoanKl(xuong, taiKhoanId) {
     thongBaoGke(taiKhoanId ? `Đã gán tài khoản KL cho Xưởng ${xuong}.` : `Đã bỏ gán tài khoản KL của Xưởng ${xuong}.`, false, 'thong-bao-kl');
     await taiTaiKhoanKl();
   } catch (e) { thongBaoGke('Lỗi khi gán: ' + e.message, true, 'thong-bao-kl'); await taiTaiKhoanKl(); }
+}
+
+// ---- USPS User ID (16/12/2026) — tra cứu địa chỉ chuẩn USPS cho đơn KL lỗi AddressVerificationError ----
+async function taiUspsUserId() {
+  try {
+    const kq = await apiFetch('/tracking/usps-user-id');
+    document.getElementById('usps-user-id').value = kq.userId || '';
+  } catch (e) { /* không block tải trang */ }
+}
+async function luuUspsUserId() {
+  const btn = document.getElementById('btn-luu-usps-user-id');
+  const userId = document.getElementById('usps-user-id').value.trim();
+  btn.disabled = true;
+  try {
+    await apiFetch('/tracking/usps-user-id', { method: 'POST', body: JSON.stringify({ userId }) });
+    thongBaoGke('Đã lưu USPS User ID.', false, 'thong-bao-usps');
+  } catch (e) { thongBaoGke('Không lưu được: ' + e.message, true, 'thong-bao-usps'); }
+  btn.disabled = false;
 }
 
 // ---- Tài khoản HPW theo Xưởng (22/10/2026) — cùng khuôn KL; password không hiện lại, để trống = giữ password cũ ----

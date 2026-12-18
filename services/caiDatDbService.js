@@ -63,6 +63,9 @@ const CAC_COT_CAU_HINH_TRACKING = [
   // Tự mua KL / HPW (28/10/2026, theo yêu cầu người dùng) — công tắc riêng từng hãng ('TRUE'/'FALSE'; GKE vẫn là BatTuDongMuaTracking) +
   // thứ tự ưu tiên chung "GKE,KL,HPW" (trackingAutoService.js#layCauHinh). Rỗng = tắt / thứ tự mặc định.
   'TuMuaKl', 'TuMuaHpw', 'ThuTuHangTuMua',
+  // USPS Web Tools User ID (16/12/2026, theo yêu cầu người dùng) — tra cứu địa chỉ chuẩn USPS cho đơn KL lỗi AddressVerificationError.
+  // Đăng ký miễn phí tại registration.shippingapis.com; ưu tiên hơn USPS_API_USER_ID trong .env.
+  'UspsApiUserId',
 ];
 db.exec(`CREATE TABLE IF NOT EXISTS cau_hinh_tracking (
   id INTEGER PRIMARY KEY CHECK (id = 1),
