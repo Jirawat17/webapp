@@ -25,6 +25,7 @@ router.get('/toc-do-endpoint', requireLogin, requireExactRole('superadmin'), (re
   const phanVi = (ds, p) => { if (!ds.length) return null; const s = [...ds].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
   const kq = [...nay.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 20).map(([ten, ds]) => ({
     ten, soLuot: ds.length, avg: Math.round(phanVi(ds, 0.5)), p90: Math.round(phanVi(ds, 0.9)),
+    p95: Math.round(phanVi(ds, 0.95)), p99: Math.round(phanVi(ds, 0.99)),
   }));
   res.json({ luc: new Date().toISOString(), ds: kq });
 });

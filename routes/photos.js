@@ -185,7 +185,7 @@ router.post('/upload', upload.single('photo'), async (req, res) => {
   // lượt "đổ đầy lại" cache (còn hết hạn), các trang khác (danh sách, dashboard...) đọc ngay sau đó
   // trong cửa sổ 30s này cũng tạm thời thấy dữ liệu cũ hơn 10s thường lệ — chấp nhận được vì hiếm khi
   // trúng đúng thời điểm, và các trang đó vốn đã chấp nhận vài giây cũ.
-  const { headers, row } = await orderService.getByKey(sttKey, { ttlMs: 30000 });
+  const { headers, row, nguon } = await orderService.getByKey(sttKey, { ttlMs: 30000 });
   const tSauDocDon = Date.now();
   // Đơn khác Xưởng coi như không tồn tại (bổ sung 13/09/2026).
   if (!row || !orderService.coQuyenTheoXuong(user, row)) return res.status(404).json({ error: 'Không tìm thấy đơn hàng: ' + sttKey, nghiepVu: true });
@@ -288,7 +288,7 @@ router.post('/upload', upload.single('photo'), async (req, res) => {
   }).catch(err => console.error('[Photos] Lỗi ghi log nền:', err.message));
 
   console.log(
-    `[Photos] Upload ${sttKey}/${moc}: đọc đơn ${tSauDocDon - tBatDau}ms, MinIO ${tSauMinio - tSauDocDon}ms, ` +
+    `[Photos] Upload ${sttKey}/${moc}: đọc đơn ${tSauDocDon - tBatDau}ms (${nguon}), MinIO ${tSauMinio - tSauDocDon}ms, ` +
     `ghi cập nhật ${Date.now() - tSauMinio}ms, TỔNG ${Date.now() - tBatDau}ms, ảnh ${(req.file.size / 1024).toFixed(0)}KB`
     + (msNhan != null ? `, nhận ảnh ${msNhan}ms${msNhan > 0 ? ` (${Math.round(req.file.size / 1024 / (msNhan / 1000))} KB/s)` : ''}` : '')
   );
@@ -306,7 +306,7 @@ router.post('/upload', upload.single('photo'), async (req, res) => {
     } catch (err) { console.error('[Photos] Lỗi lưu thời gian nhận ảnh:', err.message); }
   }
   // nhan (22/10/2026): thời gian máy chủ nhận hết ảnh — KHÔNG cộng vào tong (tong vẫn chỉ là phần xử lý, trang Quét QR trừ ra như cũ).
-  res.json({ ok: true, url, don: updated, thoiGian: { docDon: tSauDocDon - tBatDau, minio: tSauMinio - tSauDocDon, ghi: Date.now() - tSauMinio, tong: Date.now() - tBatDau, nhan: msNhan } });
+  res.json({ ok: true, url, don: updated, thoiGian: { docDon: tSauDocDon - tBatDau, minio: tSauMinio - tSauDocDon, ghi: Date.now() - tSauMinio, tong: Date.now() - tBatDau, nhan: msNhan, nguon } });
 });
 
 // "Xong đơn này" (14/10/2026) — chụp xong lượt ảnh đã sản xuất mà không gửi kèm ảnh cuối: nút Xong ở scan.html, hoặc tự gọi khi quét

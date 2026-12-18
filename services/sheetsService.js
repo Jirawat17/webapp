@@ -202,6 +202,15 @@ async function readTabCached(tabName, ttlMs = 5000) {
   }
 }
 
+// Tuổi (ms) của bản cache tab hiện có, hoặc null nếu chưa có — để nơi gọi biết TRƯỚC lượt đọc là sẽ
+// trúng cache hay phải đọc thật Sheets (chẩn đoán khâu chậm, 19/12/2026). KHÔNG đụng cache: chỉ đọc luc.
+// An toàn không bị lệch: readTabCached kiểm tra cùng điều kiện (Date.now()-luc < ttlMs) NGAY dòng đầu
+// (đồng bộ, không await trước đó) nên nơi gọi peek rồi gọi readTabCached trong cùng tick cho kết quả khớp.
+function tuoiBanCache(tabName) {
+  const c = _cacheBang.get(tabName);
+  return c ? Date.now() - c.luc : null;
+}
+
 // Google lỗi thoáng qua (16/10/2026, theo yêu cầu người dùng — log 16/10 09:59: Google trả 502, người đang mở đơn nhận lỗi 500 dù app vừa
 // có bản đọc vài chục giây trước): đọc lỗi mà còn bản sao < 5 phút thì DÙNG TẠM bản đó + ghi cảnh báo log (tối đa 1 dòng/30 giây/tab).
 // Chỉ áp dụng lượt đọc qua cache (xem/tra cứu); lượt đọc THẬT (docThat / getByKey fresh / readTab) vẫn báo lỗi như cũ.
@@ -352,7 +361,7 @@ async function updateCellsManyRows(tabName, headers, danhSachCapNhat) {
 }
 
 module.exports = {
-  readTab, readTabCached, getHeadersCached, appendRow, appendRows, updateCells, updateCellsManyRows,
+  readTab, readTabCached, tuoiBanCache, getHeadersCached, appendRow, appendRows, updateCells, updateCellsManyRows,
   colToLetter, xoaCacheBang, docThatVaGhiCache, tomTatLoi, choPhepDungTamKhiLoi,
   // getSheetsClient/goiApiCoThuLai (bổ sung 21/09/2026, theo yêu cầu người dùng) — cho phép
   // services/sheetSellerService.js tái dùng ĐÚNG xác thực Google + cơ chế retry đã có ở đây, khi ghi

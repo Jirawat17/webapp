@@ -1,4 +1,4 @@
-const { readTabCached, docThatVaGhiCache, tomTatLoi } = require('./sheetsService');
+const { readTabCached, tuoiBanCache, docThatVaGhiCache, tomTatLoi } = require('./sheetsService');
 const trangThaiDbService = require('./trangThaiDbService');
 const { layBanDoTenKhachHang } = require('./khachHangService');
 const taiSanService = require('./taiSanService');
@@ -64,7 +64,12 @@ function batDauLamMoiNen() {
 // đúng hành vi cũ khi các cột này còn là ô trống trong Sheet.
 async function getAll({ docThat = false, ttlMs = TUOI_DU_MOI_MS } = {}) {
   if (!docThat && _mergedCache && Date.now() - _mergedCache.ts < MERGED_CACHE_TTL_MS)
-    return { headers: _mergedCache.headers, rows: _mergedCache.rows.slice() };
+    return { headers: _mergedCache.headers, rows: _mergedCache.rows.slice(), nguon: 'bo_nho' };
+  // Nguồn dữ liệu lượt này (chẩn đoán khâu chậm, 19/12/2026): 'doc_sheet' = đọc THẬT Google Sheets (~1-2s,
+  // khâu chậm nhất phía máy chủ) · 'cache_sheet' = trúng cache tab Sheets · 'bo_nho' = cache gộp 5s ở trên.
+  // Xét TRƯỚC lượt đọc — readTabCached kiểm tra cùng điều kiện ngay dòng đầu (đồng bộ), xem sheetsService.tuoiBanCache.
+  const tuoi = docThat ? null : tuoiBanCache(TAB);
+  const nguon = (!docThat && tuoi != null && tuoi < ttlMs) ? 'cache_sheet' : 'doc_sheet';
   let sheetsResult;
   try {
     sheetsResult = docThat ? await docSheetThat() : await readTabCached(TAB, ttlMs);
@@ -74,7 +79,7 @@ async function getAll({ docThat = false, ttlMs = TUOI_DU_MOI_MS } = {}) {
     if (!docThat && _mergedCache) {
       console.warn('[Orders] getAll() Sheets lỗi, dùng bản cache cũ (' + Math.round((Date.now() - _mergedCache.ts) / 1000) + 's):', tomTatLoi(err));
       _mergedCache.ts = Date.now(); // throttle retry: 5s tiếp theo đọc từ _mergedCache, không hammer lại Sheets
-      return { headers: _mergedCache.headers, rows: _mergedCache.rows.slice() };
+      return { headers: _mergedCache.headers, rows: _mergedCache.rows.slice(), nguon: 'cache_cu_loi' };
     }
     throw err;
   }
@@ -104,7 +109,7 @@ async function getAll({ docThat = false, ttlMs = TUOI_DU_MOI_MS } = {}) {
   dongBoDaMuaTracking(rowsGop);
   dongBoCanhBaoTinhTrang(rowsGop);
   if (!docThat) _mergedCache = { headers, rows: rowsGop, ts: Date.now() };
-  return { headers, rows: rowsGop.slice() };
+  return { headers, rows: rowsGop.slice(), nguon };
 }
 
 // DA_MUA_TRACKING (29/09/2026, quy tắc đã xác nhận với người dùng):
@@ -262,8 +267,8 @@ function tuGanXuongTheoTeam(rows) {
 
 // opts.fresh: không thấy mã trong bản ≤ 30 giây -> đọc thật 1 lần (đơn vừa thêm vào Sheet) trước khi trả "không có" — xem getManyByKeys.
 async function getByKey(sttKey, opts = {}) {
-  const { headers, banDoTheoKey } = await getManyByKeys([sttKey], opts);
-  return { headers, row: banDoTheoKey.get(sttKey) };
+  const { headers, banDoTheoKey, nguon } = await getManyByKeys([sttKey], opts);
+  return { headers, row: banDoTheoKey.get(sttKey), nguon };
 }
 
 // Đọc TOÀN BỘ sheet ĐÚNG 1 LẦN rồi tra theo danh sách sttKeys — dùng cho các thao tác HÀNG LOẠT
@@ -279,16 +284,16 @@ async function getByKey(sttKey, opts = {}) {
 // đúng 1 đơn nằm trong lô đó ở nơi khác, đơn đó dùng dữ liệu "cũ" vài giây thay vì mới nhất).
 // Trả THÊM rows (toàn bộ đơn) cho nơi vừa cần tra theo mã vừa cần cả danh sách (vd nhóm DonNhieuAo khi in tem).
 async function getManyByKeys(sttKeys, opts = {}) {
-  let { headers, rows } = await getAll(opts);
+  let { headers, rows, nguon } = await getAll(opts);
   let banDoTheoKey = new Map(rows.map(r => [r[KEY_COL], r]));
   // Mã chưa thấy -> đọc thật 1 lần. TRỪ mã chắc chắn không bao giờ có trong danh sách: rỗng, hoặc đơn đã "Xoá dữ liệu đơn hàng" (DA_XOA —
   // getAll lọc bỏ) — tránh mỗi lượt gọi với mã đó (vd "Đẩy lại tất cả" còn lỗi của đơn đã xoá) đều đọc lại cả Sheet.
   const coTheMoi = k => k && !banDoTheoKey.has(k) && trangThaiDbService.layTheoKey(k).DA_XOA !== 'TRUE';
   if (opts.fresh && !opts.docThat && sttKeys.some(coTheMoi)) {
-    ({ headers, rows } = await getAll({ docThat: true }));
+    ({ headers, rows, nguon } = await getAll({ docThat: true }));
     banDoTheoKey = new Map(rows.map(r => [r[KEY_COL], r]));
   }
-  return { headers, rows, banDoTheoKey };
+  return { headers, rows, banDoTheoKey, nguon };
 }
 
 const idxSanSang = chiSoTinhTrang('ĐÃ SẴN SÀNG CHẠY MÁY');

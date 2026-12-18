@@ -166,9 +166,10 @@ async function taiTocDoEndpoint() {
     const ms = v => v == null ? '—' : v < 1000 ? `${v}ms` : `${(v/1000).toFixed(1)}s`;
     const mau = v => v == null ? '' : v > 5000 ? 'color:#dc2626' : v > 2000 ? 'color:#d97706' : '';
     ds.innerHTML = `<table class="info-table" style="font-size:0.82rem;min-width:400px"><thead><tr>
-      <th>Thao tác</th><th style="text-align:right">Lượt</th><th style="text-align:right">Giữa</th><th style="text-align:right">90%</th></tr></thead><tbody>
+      <th>Thao tác</th><th style="text-align:right">Lượt</th><th style="text-align:right">Giữa</th><th style="text-align:right">90%</th><th style="text-align:right">95%</th><th style="text-align:right">99%</th></tr></thead><tbody>
       ${kq.ds.map(r => `<tr><td>${escapeHtml(r.ten)}</td><td style="text-align:right">${r.soLuot}</td>
-        <td style="text-align:right;${mau(r.avg)}">${ms(r.avg)}</td><td style="text-align:right;${mau(r.p90)}">${ms(r.p90)}</td></tr>`).join('')}
+        <td style="text-align:right;${mau(r.avg)}">${ms(r.avg)}</td><td style="text-align:right;${mau(r.p90)}">${ms(r.p90)}</td>
+        <td style="text-align:right;${mau(r.p95)}">${ms(r.p95)}</td><td style="text-align:right;${mau(r.p99)}">${ms(r.p99)}</td></tr>`).join('')}
       </tbody></table>`;
   } catch (e) { ds.textContent = 'Không tải được: ' + e.message; }
 }
