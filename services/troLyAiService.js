@@ -6,6 +6,7 @@
 // chối lịch sử bị sửa); quá 20 lượt hỏi hoặc 2 giờ không hỏi -> tự bắt đầu hội thoại mới. Restart máy chủ = mất hội thoại (chấp nhận).
 const AnthropicMod = require('@anthropic-ai/sdk');
 const Anthropic = AnthropicMod.default || AnthropicMod;
+const providerOpenAI = require('./openaiProvider');
 const caiDat = require('./caiDatDbService');
 const orderService = require('./orderService');
 const khachHangService = require('./khachHangService');
@@ -26,31 +27,52 @@ const TOI_DA_LUOT = 20; // số câu hỏi / hội thoại
 const HET_HAN_MS = 2 * 60 * 60 * 1000;
 
 // ---------- Cấu hình ----------
+// Nhà cung cấp: 'claude' (Anthropic, mặc định) hoặc 'openai' (ChatGPT). Mỗi bên có key + model riêng; model đang chọn quyết định đường gọi.
+// layCauHinh trả về cấu hình CỦA NHÀ CUNG CẤP ĐANG CHỌN (apiKey, model, modelDeXuat) để hoi / tóm tắt / đề xuất dùng chung một đường.
+function layProvider(c) { return (c || caiDat.layCaiDatVanHanh()).AI_PROVIDER === 'openai' ? 'openai' : 'claude'; }
 function layCauHinh() {
   const c = caiDat.layCaiDatVanHanh();
-  return { apiKey: c.AI_API_KEY || '', model: MODEL[c.AI_MODEL] ? c.AI_MODEL : MODEL_MAC_DINH,
+  if (layProvider(c) === 'openai') {
+    return { provider: 'openai', apiKey: c.AI_OPENAI_KEY || '', model: c.AI_OPENAI_MODEL || '', modelDeXuat: c.AI_OPENAI_MODEL_DE_XUAT || '' };
+  }
+  return { provider: 'claude', apiKey: c.AI_API_KEY || '', model: MODEL[c.AI_MODEL] ? c.AI_MODEL : MODEL_MAC_DINH,
     modelDeXuat: MODEL[c.AI_MODEL_DE_XUAT] ? c.AI_MODEL_DE_XUAT : '' }; // '' = theo model Trợ lý (đề xuất tuần)
 }
 function thongTinCauHinh() {
-  const { apiKey, model, modelDeXuat } = layCauHinh();
-  return { coApiKey: !!apiKey, apiKeyCuoi: apiKey ? apiKey.slice(-4) : '', model, modelDeXuat, dsModel: Object.entries(MODEL).map(([id, ten]) => ({ id, ten })) };
+  const c = caiDat.layCaiDatVanHanh();
+  const anthKey = c.AI_API_KEY || '', oaKey = c.AI_OPENAI_KEY || '';
+  return {
+    provider: layProvider(c),
+    coApiKey: !!anthKey, apiKeyCuoi: anthKey ? anthKey.slice(-4) : '',
+    coOpenaiKey: !!oaKey, openaiKeyCuoi: oaKey ? oaKey.slice(-4) : '',
+    model: MODEL[c.AI_MODEL] ? c.AI_MODEL : MODEL_MAC_DINH,
+    openaiModel: c.AI_OPENAI_MODEL || '',
+    modelDeXuat: MODEL[c.AI_MODEL_DE_XUAT] ? c.AI_MODEL_DE_XUAT : '',
+    openaiModelDeXuat: c.AI_OPENAI_MODEL_DE_XUAT || '',
+    dsModel: Object.entries(MODEL).map(([id, ten]) => ({ id, ten })),
+  };
 }
-// apiKey: undefined / '' = giữ key cũ; null = xoá.
-function luuCauHinh({ apiKey, model, modelDeXuat }) {
+// Mỗi key (apiKey Anthropic, openaiKey OpenAI): undefined / '' = giữ key cũ; null = xoá.
+function luuCauHinh({ provider, apiKey, model, modelDeXuat, openaiKey, openaiModel, openaiModelDeXuat }) {
   const ghi = {};
+  if (provider !== undefined) {
+    if (provider !== 'claude' && provider !== 'openai') throw new Error('Nhà cung cấp AI không hợp lệ');
+    ghi.AI_PROVIDER = provider;
+  }
   if (model !== undefined) {
-    if (!MODEL[model]) throw new Error('Model không hợp lệ');
+    if (!MODEL[model]) throw new Error('Model Claude không hợp lệ');
     ghi.AI_MODEL = model;
   }
   if (modelDeXuat !== undefined) {
-    if (modelDeXuat && !MODEL[modelDeXuat]) throw new Error('Model đề xuất tuần không hợp lệ');
+    if (modelDeXuat && !MODEL[modelDeXuat]) throw new Error('Model đề xuất tuần (Claude) không hợp lệ');
     ghi.AI_MODEL_DE_XUAT = modelDeXuat || ''; // '' = theo model Trợ lý
   }
+  if (openaiModel !== undefined) ghi.AI_OPENAI_MODEL = String(openaiModel || '').trim();
+  if (openaiModelDeXuat !== undefined) ghi.AI_OPENAI_MODEL_DE_XUAT = String(openaiModelDeXuat || '').trim();
   if (apiKey === null) ghi.AI_API_KEY = '';
-  else if (apiKey) {
-    if (!/^sk-ant-[\w-]{20,}$/.test(String(apiKey).trim())) throw new Error('API key Anthropic phải bắt đầu bằng "sk-ant-"');
-    ghi.AI_API_KEY = String(apiKey).trim();
-  }
+  else if (apiKey) ghi.AI_API_KEY = providerClaude.hopLeKey(apiKey);
+  if (openaiKey === null) ghi.AI_OPENAI_KEY = '';
+  else if (openaiKey) ghi.AI_OPENAI_KEY = providerOpenAI.hopLeKey(openaiKey);
   caiDat.datCaiDatVanHanh(ghi);
   _client = null;
 }
@@ -59,6 +81,44 @@ function client(apiKey) {
   if (!_client || _keyClient !== apiKey) { _client = new Anthropic({ apiKey, maxRetries: 2, timeout: 120 * 1000 }); _keyClient = apiKey; }
   return _client;
 }
+
+// ---------- Nhà cung cấp AI (cùng giao diện) ----------
+// goiLuot -> { raw, text, toolUses:[{id,name,input}], stop:'end'|'tool_use'|'pause'|'max_tokens'|'refusal', tokVao, tokRa }
+// noiAssistant / noiKetQuaCongCu: nối lượt vào lịch sử theo đúng định dạng từng nhà cung cấp (một hội thoại chỉ dùng 1 nhà cung cấp).
+const providerClaude = {
+  ten: 'Claude',
+  hopLeKey(key) {
+    const k = String(key || '').trim();
+    if (!/^sk-ant-[\w-]{20,}$/.test(k)) throw new Error('API key Anthropic phải bắt đầu bằng "sk-ant-"');
+    return k;
+  },
+  chuyenTools: congCu => congCu, // đã đúng định dạng Anthropic (input_schema)
+  async goiLuot({ apiKey, model, system, tools, messages, maxTokens, effort }) {
+    const res = await client(apiKey).beta.messages.create({
+      model, max_tokens: maxTokens, system, ...(tools && tools.length ? { tools } : {}),
+      messages, output_config: { effort: effort || 'medium' },
+      cache_control: { type: 'ephemeral' },
+      ...(CO_FALLBACK.has(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
+    });
+    const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+    const toolUses = res.content.filter(b => b.type === 'tool_use').map(b => ({ id: b.id, name: b.name, input: b.input || {} }));
+    let stop = 'end';
+    if (res.stop_reason === 'refusal') stop = 'refusal';
+    else if (res.stop_reason === 'pause_turn') stop = 'pause';
+    else if (res.stop_reason === 'tool_use' && toolUses.length) stop = 'tool_use';
+    else if (res.stop_reason === 'max_tokens') stop = 'max_tokens';
+    const u = res.usage || {};
+    return { raw: res, text, toolUses, stop,
+      tokVao: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0),
+      tokRa: u.output_tokens || 0 };
+  },
+  noiAssistant(messages, raw) { messages.push({ role: 'assistant', content: raw.content }); }, // nối NGUYÊN content (kể cả khối thinking)
+  noiKetQuaCongCu(messages, ketQua) {
+    messages.push({ role: 'user', content: ketQua.map(k => ({ type: 'tool_result', tool_use_id: k.id, content: k.content, ...(k.isError ? { is_error: true } : {}) })) });
+  },
+  loiHienThi: err => loiHienThi(err),
+};
+function nhaCungCap(provider) { return provider === 'openai' ? providerOpenAI : providerClaude; }
 
 // ---------- Mô tả nghiệp vụ (system prompt CỐ ĐỊNH — để cache; dữ liệu thay đổi đi kèm câu hỏi) ----------
 const SYSTEM = [
@@ -211,14 +271,18 @@ const loiHienThi = err => {
 async function hoi({ user, cauHoi, khoa, nguon }) {
   const cau = String(cauHoi || '').trim();
   if (!cau) throw new Error('Thiếu câu hỏi');
-  const { apiKey, model } = layCauHinh();
-  if (!apiKey) return { traLoi: 'Chưa có API key Anthropic — nhập ở Settings > Trợ lý AI.', moiBatDau: false };
+  const cfg = layCauHinh();
+  const ncc = nhaCungCap(cfg.provider);
+  const { apiKey, model } = cfg;
+  if (!apiKey) return { traLoi: `Chưa có API key ${ncc.ten} — nhập ở Settings > Trợ lý AI.`, moiBatDau: false };
+  if (cfg.provider === 'openai' && !model) return { traLoi: 'Chưa nhập mã model ChatGPT — nhập ở Settings > Trợ lý AI.', moiBatDau: false };
   if (_dangTraLoi.has(khoa)) return { traLoi: 'Đang trả lời câu trước, đợi xong rồi hỏi tiếp nhé.', moiBatDau: false };
   _dangTraLoi.add(khoa);
   try {
     let ht = _hoiThoai.get(khoa);
-    const moiBatDau = !!ht && (ht.soLuot >= TOI_DA_LUOT || Date.now() - ht.lanCuoi > HET_HAN_MS);
-    if (!ht || moiBatDau) { ht = { messages: [], soLuot: 0, lanCuoi: 0 }; _hoiThoai.set(khoa, ht); }
+    // Đổi nhà cung cấp -> lịch sử cũ khác định dạng, bắt đầu hội thoại mới cho sạch.
+    const moiBatDau = !!ht && (ht.soLuot >= TOI_DA_LUOT || Date.now() - ht.lanCuoi > HET_HAN_MS || ht.ncc !== ncc.ten);
+    if (!ht || moiBatDau) { ht = { messages: [], soLuot: 0, lanCuoi: 0, ncc: ncc.ten }; _hoiThoai.set(khoa, ht); }
     ht.soLuot++;
     ht.lanCuoi = Date.now();
 
@@ -230,34 +294,27 @@ async function hoi({ user, cauHoi, khoa, nguon }) {
     donTheoQuyen.forEach(r => { const v = r.TRANG_THAI_XUONG || '(Trống)'; thongKe[v] = (thongKe[v] || 0) + 1; });
     ht.messages.push({ role: 'user', content: `[Lúc hỏi: ${thoiGianVNISOString().slice(0, 16).replace('T', ' ')} giờ VN. Số đơn theo trạng thái hiện tại: ${JSON.stringify(thongKe)}]\n\n${cau}` });
 
+    const tools = ncc.chuyenTools(CONG_CU);
     let traLoi = '', tokVao = 0, tokRa = 0;
     for (let vong = 0; vong < TOI_DA_VONG; vong++) {
-      const res = await client(apiKey).beta.messages.create({
-        model, max_tokens: 16000, system: SYSTEM, tools: CONG_CU, messages: ht.messages,
-        output_config: { effort: 'medium' },
-        cache_control: { type: 'ephemeral' },
-        ...(CO_FALLBACK.has(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
-      });
-      tokVao += (res.usage.input_tokens || 0) + (res.usage.cache_read_input_tokens || 0) + (res.usage.cache_creation_input_tokens || 0);
-      tokRa += res.usage.output_tokens || 0;
-      if (res.stop_reason === 'refusal') {
+      const r = await ncc.goiLuot({ apiKey, model, system: SYSTEM, tools, messages: ht.messages, maxTokens: 16000, effort: 'medium' });
+      tokVao += r.tokVao; tokRa += r.tokRa;
+      if (r.stop === 'refusal') {
         batDauLai(khoa); // không nối lượt bị từ chối vào lịch sử — hội thoại sau bắt đầu lại sạch
         traLoi = 'AI từ chối trả lời câu này. Hội thoại đã được bắt đầu lại.';
         break;
       }
-      ht.messages.push({ role: 'assistant', content: res.content }); // nối NGUYÊN content (kể cả khối thinking)
-      const chu = res.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
-      if (res.stop_reason === 'pause_turn') continue;
-      const dsGoi = res.content.filter(b => b.type === 'tool_use');
-      if (res.stop_reason !== 'tool_use' || !dsGoi.length) {
-        traLoi = chu + (res.stop_reason === 'max_tokens' ? '\n\n(Câu trả lời quá dài, đã bị cắt.)' : '');
+      ncc.noiAssistant(ht.messages, r.raw);
+      if (r.stop === 'pause') continue;
+      if (r.stop !== 'tool_use' || !r.toolUses.length) {
+        traLoi = r.text + (r.stop === 'max_tokens' ? '\n\n(Câu trả lời quá dài, đã bị cắt.)' : '');
         break;
       }
-      const ketQua = await Promise.all(dsGoi.map(async g => {
-        try { return { type: 'tool_result', tool_use_id: g.id, content: JSON.stringify(await thucThi(g.name, g.input || {}, ctx)) }; }
-        catch (err) { return { type: 'tool_result', tool_use_id: g.id, is_error: true, content: 'Lỗi tra cứu: ' + err.message }; }
+      const ketQua = await Promise.all(r.toolUses.map(async g => {
+        try { return { id: g.id, content: JSON.stringify(await thucThi(g.name, g.input || {}, ctx)) }; }
+        catch (err) { return { id: g.id, content: 'Lỗi tra cứu: ' + err.message, isError: true }; }
       }));
-      ht.messages.push({ role: 'user', content: ketQua }); // mọi kết quả trong 1 lượt
+      ncc.noiKetQuaCongCu(ht.messages, ketQua); // mọi kết quả trong 1 lượt
     }
     if (!traLoi) {
       batDauLai(khoa); // lượt cuối còn đang chờ kết quả công cụ — lịch sử dở dang, bắt đầu lại cho sạch
@@ -269,7 +326,7 @@ async function hoi({ user, cauHoi, khoa, nguon }) {
   } catch (err) {
     batDauLai(khoa); // lịch sử có thể đang dở (đã nối câu hỏi / kết quả công cụ) — bắt đầu lại để lần sau không lỗi dây chuyền
     console.error(`[TroLyAi] Lỗi (${nguon}, ${user && user.ten}):`, err.message);
-    return { traLoi: loiHienThi(err) + ' Hội thoại đã được bắt đầu lại.', moiBatDau: true, loi: true };
+    return { traLoi: ncc.loiHienThi(err) + ' Hội thoại đã được bắt đầu lại.', moiBatDau: true, loi: true };
   } finally {
     _dangTraLoi.delete(khoa);
   }
@@ -327,23 +384,22 @@ function banTomTatTho(d) {
 // -> { chu, loi } (loi: AI không viết được, chu là bản số liệu thô).
 async function tomTatBuoiSang(user, ms = Date.now()) {
   const duLieu = await duLieuBuoiSang(user, ms);
-  const { apiKey, model } = layCauHinh();
-  if (!apiKey) return { chu: banTomTatTho(duLieu) + '\n\n(Chưa có API key Anthropic — đây là bản số liệu, chưa qua AI.)', loi: 'Chưa có API key' };
+  const cfg = layCauHinh();
+  const ncc = nhaCungCap(cfg.provider);
+  const { apiKey, model } = cfg;
+  if (!apiKey) return { chu: banTomTatTho(duLieu) + `\n\n(Chưa có API key ${ncc.ten} — đây là bản số liệu, chưa qua AI.)`, loi: 'Chưa có API key' };
+  if (cfg.provider === 'openai' && !model) return { chu: banTomTatTho(duLieu) + '\n\n(Chưa nhập mã model ChatGPT — đây là bản số liệu, chưa qua AI.)', loi: 'Chưa có model' };
   try {
-    const res = await client(apiKey).beta.messages.create({
-      model, max_tokens: 4000, system: SYSTEM, output_config: { effort: 'medium' },
-      messages: [{ role: 'user', content: `${HUONG_DAN_SANG}\n\nSố liệu (JSON):\n${JSON.stringify(duLieu)}` }],
-      ...(CO_FALLBACK.has(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
-    });
-    const chu = res.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
-    if (res.stop_reason === 'refusal' || !chu) throw new Error('AI không trả lời');
+    const r = await ncc.goiLuot({ apiKey, model, system: SYSTEM, tools: [], maxTokens: 4000, effort: 'medium',
+      messages: [{ role: 'user', content: `${HUONG_DAN_SANG}\n\nSố liệu (JSON):\n${JSON.stringify(duLieu)}` }] });
+    const chu = r.text;
+    if (r.stop === 'refusal' || !chu) throw new Error('AI không trả lời');
     await ghiLog({ nguoiDung: user.ten, vaiTro: user.vaiTro, hanhDong: 'CHATBOT_HOI',
-      chiTiet: { nguon: 'tom-tat-sang', model, cauHoi: '(tóm tắt buổi sáng tự động)', traLoi: chu.slice(0, 300),
-        tokenVao: (res.usage.input_tokens || 0) + (res.usage.cache_read_input_tokens || 0) + (res.usage.cache_creation_input_tokens || 0), tokenRa: res.usage.output_tokens || 0 } });
+      chiTiet: { nguon: 'tom-tat-sang', model, cauHoi: '(tóm tắt buổi sáng tự động)', traLoi: chu.slice(0, 300), tokenVao: r.tokVao, tokenRa: r.tokRa } });
     return { chu };
   } catch (err) {
     console.error('[TroLyAi] Tóm tắt buổi sáng lỗi:', err.message);
-    return { chu: banTomTatTho(duLieu) + `\n\n(AI chưa viết được tóm tắt: ${loiHienThi(err)})`, loi: err.message };
+    return { chu: banTomTatTho(duLieu) + `\n\n(AI chưa viết được tóm tắt: ${ncc.loiHienThi(err)})`, loi: err.message };
   }
 }
 
@@ -496,24 +552,23 @@ function cheBiMat(s) {
 
 async function deXuatCaiThienTuan(user, ms = Date.now()) {
   const duLieu = await duLieuChanDoanTuan(user, ms);
-  const { apiKey, model, modelDeXuat } = layCauHinh();
+  const cfg = layCauHinh();
+  const ncc = nhaCungCap(cfg.provider);
+  const { apiKey, model, modelDeXuat } = cfg;
   const modelDung = modelDeXuat || model;
-  if (!apiKey) return { chu: banDeXuatTho(duLieu) + '\n\n(Chưa có API key Anthropic — đây là bản số liệu, chưa qua AI.)', loi: 'Chưa có API key' };
+  if (!apiKey) return { chu: banDeXuatTho(duLieu) + `\n\n(Chưa có API key ${ncc.ten} — đây là bản số liệu, chưa qua AI.)`, loi: 'Chưa có API key' };
+  if (cfg.provider === 'openai' && !modelDung) return { chu: banDeXuatTho(duLieu) + '\n\n(Chưa nhập mã model ChatGPT — đây là bản số liệu, chưa qua AI.)', loi: 'Chưa có model' };
   try {
-    const res = await client(apiKey).beta.messages.create({
-      model: modelDung, max_tokens: 8000, system: SYSTEM, output_config: { effort: 'medium' },
-      messages: [{ role: 'user', content: `${HUONG_DAN_DE_XUAT}\n\nSố liệu tuần (JSON):\n${cheBiMat(JSON.stringify(duLieu))}` }],
-      ...(CO_FALLBACK.has(modelDung) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
-    });
-    const chu = res.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
-    if (res.stop_reason === 'refusal' || !chu) throw new Error('AI không trả lời');
+    const r = await ncc.goiLuot({ apiKey, model: modelDung, system: SYSTEM, tools: [], maxTokens: 8000, effort: 'medium',
+      messages: [{ role: 'user', content: `${HUONG_DAN_DE_XUAT}\n\nSố liệu tuần (JSON):\n${cheBiMat(JSON.stringify(duLieu))}` }] });
+    const chu = r.text;
+    if (r.stop === 'refusal' || !chu) throw new Error('AI không trả lời');
     await ghiLog({ nguoiDung: user.ten, vaiTro: user.vaiTro, hanhDong: 'CHATBOT_HOI',
-      chiTiet: { nguon: 'de-xuat-tuan', model: modelDung, cauHoi: '(đề xuất cải thiện tuần tự động)', traLoi: chu.slice(0, 300),
-        tokenVao: (res.usage.input_tokens || 0) + (res.usage.cache_read_input_tokens || 0) + (res.usage.cache_creation_input_tokens || 0), tokenRa: res.usage.output_tokens || 0 } });
+      chiTiet: { nguon: 'de-xuat-tuan', model: modelDung, cauHoi: '(đề xuất cải thiện tuần tự động)', traLoi: chu.slice(0, 300), tokenVao: r.tokVao, tokenRa: r.tokRa } });
     return { chu };
   } catch (err) {
     console.error('[TroLyAi] Đề xuất tuần lỗi:', err.message);
-    return { chu: banDeXuatTho(duLieu) + `\n\n(AI chưa viết được đề xuất: ${loiHienThi(err)})`, loi: err.message };
+    return { chu: banDeXuatTho(duLieu) + `\n\n(AI chưa viết được đề xuất: ${ncc.loiHienThi(err)})`, loi: err.message };
   }
 }
 

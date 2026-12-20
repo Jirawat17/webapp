@@ -27,7 +27,8 @@ router.put('/cau-hinh', (req, res) => {
   try {
     if (b.sangBat !== undefined || b.sangGio !== undefined) baoCaoLog().luuCauHinhSang({ bat: b.sangBat, gio: b.sangGio });
     if (b.deXuatBat !== undefined || b.deXuatThu !== undefined || b.deXuatGio !== undefined) baoCaoLog().luuCauHinhDeXuat({ bat: b.deXuatBat, thu: b.deXuatThu, gio: b.deXuatGio });
-    troLy.luuCauHinh({ apiKey: b.apiKey, model: b.model, modelDeXuat: b.modelDeXuat }); telegramAi.luuToken(b.tgToken);
+    troLy.luuCauHinh({ provider: b.provider, apiKey: b.apiKey, model: b.model, modelDeXuat: b.modelDeXuat,
+      openaiKey: b.openaiKey, openaiModel: b.openaiModel, openaiModelDeXuat: b.openaiModelDeXuat }); telegramAi.luuToken(b.tgToken);
   }
   catch (err) { return res.status(400).json({ error: err.message }); }
   res.json(cauHinh());

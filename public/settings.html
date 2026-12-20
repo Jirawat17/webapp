@@ -319,11 +319,21 @@
        API key / bot token không bao giờ hiện lại (chỉ 4 ký tự cuối); để trống khi lưu = giữ giá trị cũ. -->
   <details id="khoi-tro-ly-ai" style="margin-top:var(--space-6)">
     <summary class="btn-hanh-dong phu">Trợ lý AI</summary>
-    <p style="color:var(--color-text-muted)">Trợ lý dùng Claude (Anthropic), chỉ đọc dữ liệu, chỉ superadmin dùng được (menu "Trợ lý" và Telegram). Câu hỏi và dữ liệu đơn liên quan (kể cả tên, địa chỉ khách) được gửi tới Anthropic để trả lời; chi phí tính theo token trên tài khoản Anthropic của bạn.</p>
+    <p style="color:var(--color-text-muted)">Trợ lý dùng Claude (Anthropic) hoặc ChatGPT (OpenAI) tuỳ chọn bên dưới, chỉ đọc dữ liệu, chỉ superadmin dùng được (menu "Trợ lý" và Telegram). Câu hỏi và dữ liệu đơn liên quan (kể cả tên, địa chỉ khách) được gửi tới nhà cung cấp AI bạn chọn để trả lời; chi phí tính theo token trên tài khoản của bạn ở nhà cung cấp đó.</p>
     <div class="bao-cao-form">
+      <div class="truong"><label for="ai-provider">Nhà cung cấp</label>
+        <select id="ai-provider" onchange="doiNhaCungCapAi(this.value)"><option value="claude">Claude (Anthropic)</option><option value="openai">ChatGPT (OpenAI)</option></select></div>
+    </div>
+    <div class="bao-cao-form" id="ai-khoi-claude">
       <div class="truong" style="flex:1;min-width:240px"><label for="ai-api-key">API key Anthropic <small id="ai-key-trang-thai" style="color:var(--color-text-muted)"></small></label>
         <input type="password" id="ai-api-key" autocomplete="new-password" placeholder="sk-ant-..."></div>
-      <div class="truong"><label for="ai-model">Model</label><select id="ai-model"></select></div>
+      <div class="truong"><label for="ai-model">Model Claude</label><select id="ai-model"></select></div>
+    </div>
+    <div class="bao-cao-form" id="ai-khoi-openai" style="display:none">
+      <div class="truong" style="flex:1;min-width:240px"><label for="ai-openai-key">API key OpenAI <small id="ai-openai-key-trang-thai" style="color:var(--color-text-muted)"></small></label>
+        <input type="password" id="ai-openai-key" autocomplete="new-password" placeholder="sk-..."></div>
+      <div class="truong" style="flex:1;min-width:200px"><label for="ai-openai-model">Mã model ChatGPT</label>
+        <input type="text" id="ai-openai-model" placeholder="vd: gpt-5.2"></div>
     </div>
     <h4>Hỏi qua Telegram</h4>
     <p class="st-ghi-chu-truong">Tạo 1 bot RIÊNG cho Trợ lý: nhắn @BotFather trên Telegram → /newbot → dán token vào đây. Không dùng lại bot đang gửi báo cáo / cảnh báo hay bot đang gắn với n8n.</p>
@@ -341,14 +351,16 @@
       <button type="button" class="btn-hanh-dong phu" onclick="guiThuTinAi('theo-nguoi', this)">Gửi thử báo cáo theo người</button>
     </div>
     <h4>Đề xuất cải thiện tuần (Claude đánh giá toàn hệ thống)</h4>
-    <p class="st-ghi-chu-truong">Mỗi tuần hệ thống gom số liệu 7 ngày (hiệu suất, lỗi, mạng, tải ảnh, QC, tracking, cảnh báo, sao lưu) để Claude đánh giá và đề xuất việc nên làm, kèm so sánh trước/sau cho các thay đổi đã ghi bên dưới. Chỉ gửi số tổng hợp tới Anthropic, không kèm dữ liệu khách. Tốn phí token mỗi tuần một lần.</p>
+    <p class="st-ghi-chu-truong">Mỗi tuần hệ thống gom số liệu 7 ngày (hiệu suất, lỗi, mạng, tải ảnh, QC, tracking, cảnh báo, sao lưu) để Claude đánh giá và đề xuất việc nên làm, kèm so sánh trước/sau cho các thay đổi đã ghi bên dưới. Chỉ gửi số tổng hợp tới nhà cung cấp AI đang chọn, không kèm dữ liệu khách. Tốn phí token mỗi tuần một lần.</p>
     <div class="bao-cao-form">
       <label style="align-self:end"><input type="checkbox" id="ai-dexuat-bat"> Gửi đề xuất tuần</label>
       <div class="truong"><label for="ai-dexuat-thu">Thứ</label><select id="ai-dexuat-thu">
         <option value="1">Thứ 2</option><option value="2">Thứ 3</option><option value="3">Thứ 4</option><option value="4">Thứ 5</option><option value="5">Thứ 6</option><option value="6">Thứ 7</option><option value="0">Chủ nhật</option>
       </select></div>
       <div class="truong"><label for="ai-dexuat-gio">Giờ gửi</label><input type="time" id="ai-dexuat-gio"></div>
-      <div class="truong"><label for="ai-dexuat-model">Model</label><select id="ai-dexuat-model"></select></div>
+      <div class="truong" id="ai-dexuat-model-claude"><label for="ai-dexuat-model">Model</label><select id="ai-dexuat-model"></select></div>
+      <div class="truong" id="ai-dexuat-model-openai" style="display:none;flex:1;min-width:200px"><label for="ai-openai-dexuat-model">Mã model ChatGPT (để trống = theo Trợ lý)</label>
+        <input type="text" id="ai-openai-dexuat-model" placeholder="để trống = theo Trợ lý"></div>
       <button type="button" class="btn-hanh-dong phu" onclick="guiThuTinAi('de-xuat', this)">Gửi thử đề xuất tuần</button>
     </div>
     <h4>Nhật ký thay đổi hệ thống</h4>
@@ -522,7 +534,10 @@
   await taiMatKhauXacNhan();
   await taiTroLyAi();
   document.getElementById('btn-luu-ai').onclick = () => luuTroLyAi({});
-  document.getElementById('btn-ai-xoa-key').onclick = () => luuTroLyAi({ apiKey: null }, 'Xoá API key Anthropic? Trợ lý sẽ ngừng trả lời.');
+  document.getElementById('btn-ai-xoa-key').onclick = () => {
+    const openai = document.getElementById('ai-provider').value === 'openai';
+    luuTroLyAi(openai ? { openaiKey: null } : { apiKey: null }, `Xoá API key ${openai ? 'OpenAI' : 'Anthropic'}? Trợ lý sẽ ngừng trả lời khi đang dùng nhà cung cấp này.`);
+  };
   document.getElementById('btn-ai-xoa-tg').onclick = () => luuTroLyAi({ tgToken: null }, 'Xoá bot token và huỷ liên kết Telegram?');
   document.getElementById('btn-ai-ma-lien-ket').onclick = () => hanhDongTelegramAi('ma-lien-ket');
   document.getElementById('btn-ai-huy-lien-ket').onclick = () => hanhDongTelegramAi('huy-lien-ket', 'Huỷ liên kết Telegram? Bot sẽ không trả lời tài khoản đó nữa.');
@@ -1108,10 +1123,23 @@ async function moTamGioNghi(i, huy) {
 }
 
 // ---- Trợ lý AI (23/10/2026) — API /chatbot/cau-hinh (CHỈ superadmin) ----
+function doiNhaCungCapAi(p) {
+  const claude = p !== 'openai';
+  document.getElementById('ai-khoi-claude').style.display = claude ? '' : 'none';
+  document.getElementById('ai-khoi-openai').style.display = claude ? 'none' : '';
+  document.getElementById('ai-dexuat-model-claude').style.display = claude ? '' : 'none';
+  document.getElementById('ai-dexuat-model-openai').style.display = claude ? 'none' : '';
+}
 function veTroLyAi(kq) {
   const { ai, telegram: tg } = kq;
+  const prov = ai.provider || 'claude';
+  document.getElementById('ai-provider').value = prov;
+  doiNhaCungCapAi(prov);
   document.getElementById('ai-model').innerHTML = ai.dsModel.map(m => `<option value="${escapeHtml(m.id)}" ${m.id === ai.model ? 'selected' : ''}>${escapeHtml(m.ten)}</option>`).join('');
   document.getElementById('ai-key-trang-thai').textContent = ai.coApiKey ? `(đã lưu …${ai.apiKeyCuoi} — để trống = giữ)` : '(chưa có)';
+  document.getElementById('ai-openai-model').value = ai.openaiModel || '';
+  document.getElementById('ai-openai-dexuat-model').value = ai.openaiModelDeXuat || '';
+  document.getElementById('ai-openai-key-trang-thai').textContent = ai.coOpenaiKey ? `(đã lưu …${ai.openaiKeyCuoi} — để trống = giữ)` : '(chưa có)';
   document.getElementById('ai-tg-trang-thai-token').textContent = tg.coToken ? `(đã lưu …${tg.tokenCuoi} — để trống = giữ)` : '(chưa có)';
   const dong = [];
   if (tg.coToken) dong.push(tg.botTen ? `Bot: @${escapeHtml(tg.botTen)}` : 'Bot: đang kết nối…');
@@ -1122,7 +1150,7 @@ function veTroLyAi(kq) {
   document.getElementById('ai-tg-trang-thai').innerHTML = dong.join('<br>');
   document.getElementById('btn-ai-ma-lien-ket').style.display = tg.coToken ? '' : 'none';
   document.getElementById('btn-ai-huy-lien-ket').style.display = tg.daLienKet ? '' : 'none';
-  document.getElementById('btn-ai-xoa-key').style.display = ai.coApiKey ? '' : 'none';
+  document.getElementById('btn-ai-xoa-key').style.display = (prov === 'openai' ? ai.coOpenaiKey : ai.coApiKey) ? '' : 'none';
   document.getElementById('btn-ai-xoa-tg').style.display = tg.coToken ? '' : 'none';
   document.getElementById('ai-sang-bat').checked = kq.sang.bat;
   document.getElementById('ai-sang-gio').value = kq.sang.gio;
@@ -1177,14 +1205,16 @@ async function xoaThayDoi(id, btn) {
 }
 async function luuTroLyAi(them, hoi) {
   if (hoi && !await hopXacNhan(hoi)) return;
-  const body = { apiKey: document.getElementById('ai-api-key').value.trim(), model: document.getElementById('ai-model').value,
+  const body = { provider: document.getElementById('ai-provider').value,
+    apiKey: document.getElementById('ai-api-key').value.trim(), model: document.getElementById('ai-model').value,
+    openaiKey: document.getElementById('ai-openai-key').value.trim(), openaiModel: document.getElementById('ai-openai-model').value.trim(),
     tgToken: document.getElementById('ai-tg-token').value.trim(),
     sangBat: document.getElementById('ai-sang-bat').checked, sangGio: document.getElementById('ai-sang-gio').value || '07:30',
     deXuatBat: document.getElementById('ai-dexuat-bat').checked, deXuatThu: document.getElementById('ai-dexuat-thu').value, deXuatGio: document.getElementById('ai-dexuat-gio').value || '20:30',
-    modelDeXuat: document.getElementById('ai-dexuat-model').value, ...them };
+    modelDeXuat: document.getElementById('ai-dexuat-model').value, openaiModelDeXuat: document.getElementById('ai-openai-dexuat-model').value.trim(), ...them };
   try {
     veTroLyAi(await apiFetch('/chatbot/cau-hinh', { method: 'PUT', body: JSON.stringify(body) }));
-    document.getElementById('ai-api-key').value = ''; document.getElementById('ai-tg-token').value = '';
+    document.getElementById('ai-api-key').value = ''; document.getElementById('ai-openai-key').value = ''; document.getElementById('ai-tg-token').value = '';
     thongBaoGke('Đã lưu. Bot Telegram mới cần khoảng 30 giây để bắt đầu nhận tin.', false, 'thong-bao-ai');
   } catch (e) { thongBaoGke('Chưa lưu: ' + e.message, true, 'thong-bao-ai'); }
 }
