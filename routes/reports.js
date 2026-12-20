@@ -7,7 +7,7 @@ const PDFDocument = require('pdfkit');
 const orderService = require('../services/orderService');
 const { layDanhSachKhachHang, layBanDoTenKhachHang } = require('../services/khachHangService');
 const { layLichSuChuyenSangTrangThai, tinhChiTieuCongViec, trongKhoangThoiGian, ghiLogNhieu } = require('../services/logService');
-const { taoPdfThueTeamKhac, ghiChuXuongHienThi } = require('../services/thueTeamKhacService');
+const { taoPdfThueTeamKhac, taoCsvThueTeamKhac, taoXlsxThueTeamKhac, ghiChuXuongHienThi } = require('../services/thueTeamKhacService');
 const { docMaDonTuPdf } = require('../services/docMaDonTuPdf');
 const multer = require('multer');
 const taiKhoanService = require('../services/taiKhoanService');
@@ -1523,21 +1523,29 @@ router.post('/thue-team-khac/bat-dau', async (req, res) => {
   const khongThay = sttKeys.filter(k => !theoKey.has(k));
   if (khongThay.length) return res.status(404).json({ error: `Không tìm thấy đơn: ${khongThay.join(', ')} — bỏ chọn đơn này rồi xuất lại.` });
 
+  const DINH_DANG = {
+    pdf: { ext: 'pdf', ct: 'application/pdf', ham: taoPdfThueTeamKhac },
+    csv: { ext: 'csv', ct: 'text/csv; charset=utf-8', ham: taoCsvThueTeamKhac },
+    xlsx: { ext: 'xlsx', ct: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ham: taoXlsxThueTeamKhac },
+  };
+  const dinhDang = DINH_DANG[String(req.body.dinhDang || 'pdf').toLowerCase()] ? String(req.body.dinhDang || 'pdf').toLowerCase() : 'pdf';
+  const cfg = DINH_DANG[dinhDang];
+
   donDepJobCu();
   const vn = thoiGianVNISOString(); // "2026-09-28T15:30:25.123+07:00"
-  const tenFile = `THUE_TEAM_KHAC_${vn.slice(0, 10).replace(/-/g, '')}_${vn.slice(11, 19).replace(/:/g, '')}.pdf`;
+  const tenFile = `THUE_TEAM_KHAC_${vn.slice(0, 10).replace(/-/g, '')}_${vn.slice(11, 19).replace(/:/g, '')}.${cfg.ext}`;
   const thoiGianXuat = `${vn.slice(8, 10)}/${vn.slice(5, 7)}/${vn.slice(0, 4)} ${vn.slice(11, 19)}`;
   const jobId = crypto.randomUUID();
   const job = {
     tongSo: sttKeys.length, daXong: 0, trangThai: 'dang_chay', daHuy: false,
-    buffer: null, contentType: 'application/pdf', tenFile, loi: null, loiAnh: [], capNhatLucNao: Date.now(),
+    buffer: null, contentType: cfg.ct, tenFile, loi: null, loiAnh: [], capNhatLucNao: Date.now(),
   };
   _congViecInDon.set(jobId, job);
   res.json({ jobId, tongSo: sttKeys.length, tenFile });
 
   (async () => {
     try {
-      const ketQua = await taoPdfThueTeamKhac(sttKeys.map(k => theoKey.get(k)), {
+      const ketQua = await cfg.ham(sttKeys.map(k => theoKey.get(k)), {
         thoiGianXuat, nguoiXuat: user.ten,
         onTienDo: () => { job.daXong += 1; job.capNhatLucNao = Date.now(); },
         kiemTraHuy: () => job.daHuy,
@@ -1551,7 +1559,7 @@ router.post('/thue-team-khac/bat-dau', async (req, res) => {
             const loi = ketQua.dsLoi.filter(l => l.sttKey === sttKey);
             return {
               nguoiDung: user.ten, vaiTro: user.vaiTro, hanhDong: 'XUAT_PDF_THUE_TEAM_KHAC', sttKey,
-              chiTiet: { tenFile, soDon: sttKeys.length, soAnhLoi: loi.length, anhLoi: loi.map(l => `${l.nhan}: ${l.loi}${l.link ? ` (${l.link})` : ''}`) },
+              chiTiet: { tenFile, dinhDang: dinhDang.toUpperCase(), soDon: sttKeys.length, soAnhLoi: loi.length, anhLoi: loi.map(l => `${l.nhan}: ${l.loi}${l.link ? ` (${l.link})` : ''}`) },
             };
           }));
         } catch (err) {

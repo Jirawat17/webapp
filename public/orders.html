@@ -46,7 +46,13 @@
            tick vào 1 Đơn hàng loạt có sẵn/mới, thay vì phải gõ tay từng mã ở public/don-hang-loat.html. -->
       <button type="button" class="btn-hanh-dong phu" id="btn-them-hang-loat" onclick="themVaoDonHangLoat()" style="display:none"></button>
       <button type="button" class="btn-hanh-dong phu" id="btn-in-hai-quan" onclick="inHaiQuanDangChon(this)" style="display:none"></button>
-      <!-- THUÊ TEAM KHÁC (bổ sung 28/09/2026) — PDF bàn giao đơn đang chọn cho team thêu ngoài; admin/superadmin/ve_file, hiện qua JS. -->
+      <!-- THUÊ TEAM KHÁC (bổ sung 28/09/2026) — bàn giao đơn đang chọn cho team thêu ngoài; admin/superadmin/ve_file, hiện qua JS.
+           20/12/2026: chọn định dạng PDF (ảnh nhúng) / CSV (link) / XLSX (link + thumbnail). -->
+      <select id="dinh-dang-thue-team" title="Định dạng xuất THUÊ TEAM KHÁC" style="display:none;height:34px;border:1px solid #d1d5db;border-radius:6px;padding:0 6px">
+        <option value="pdf">PDF (ảnh nhúng)</option>
+        <option value="csv">CSV (link)</option>
+        <option value="xlsx">XLSX (link + thumbnail)</option>
+      </select>
       <button type="button" class="btn-hanh-dong btn-thue-team-khac" id="btn-thue-team-khac" onclick="xuatThueTeamKhac(this)" style="display:none">THUÊ TEAM KHÁC</button>
       <!-- CHUYỂN TRẠNG THÁI THỦ CÔNG SUPERADMIN (bổ sung 25/09/2026) — CHỈ superadmin, hiện qua JS. -->
       <button type="button" class="btn-hanh-dong phu nguy-hiem" id="btn-mo-superadmin" onclick="batTatPanelSuperadmin()" style="display:none">CHUYỂN TRẠNG THÁI THỦ CÔNG SUPERADMIN</button>
@@ -539,6 +545,7 @@ let user; // promote lên module-level (bổ sung 13/09/2026) — renderDanhSach
     btnInHaiQuan.style.display = '';
     btnInHaiQuan.innerHTML = icon('printer') + ' IN KÊ KHAI HẢI QUAN ĐƠN ĐANG CHỌN';
     document.getElementById('btn-thue-team-khac').style.display = '';
+    document.getElementById('dinh-dang-thue-team').style.display = '';
   }
 
   // Nút "Đã..." (positive) dùng icon check, nút "Chưa..." (negative, đưa trạng thái quay lại) dùng
@@ -1894,14 +1901,15 @@ async function inDonHangLoatCoTienDo(nut, nhanGoc, than, tuyChon = {}) {
 // đang hiển thị (routes/reports.js POST /thue-team-khac/bat-dau). Chạy nền + tiến độ + nút Dừng dùng chung 3 route
 // /reports/don-can-in/... với IN ĐƠN. Có ảnh thiếu -> hộp đỏ liệt kê mã đơn + ảnh + lý do TRƯỚC khi tải file.
 async function xuatThueTeamKhac(nut) {
-  if (donDaChonSet.size === 0) { alert('Hãy chọn ít nhất 1 đơn hàng để xuất PDF THUÊ TEAM KHÁC.'); return; }
+  if (donDaChonSet.size === 0) { alert('Hãy chọn ít nhất 1 đơn hàng để xuất THUÊ TEAM KHÁC.'); return; }
+  const dinhDang = (document.getElementById('dinh-dang-thue-team') || {}).value || 'pdf';
   const theoThuTuHienThi = danhSachHienTai.map(o => o.STT_Key).filter(k => donDaChonSet.has(k));
   const sttKeys = [...theoThuTuHienThi, ...[...donDaChonSet].filter(k => !theoThuTuHienThi.includes(k))];
   const nhanGoc = nut.innerHTML;
   nut.disabled = true;
   let jobId;
   try {
-    ({ jobId } = await apiFetch('/reports/thue-team-khac/bat-dau', { method: 'POST', body: JSON.stringify({ sttKeys }) }));
+    ({ jobId } = await apiFetch('/reports/thue-team-khac/bat-dau', { method: 'POST', body: JSON.stringify({ sttKeys, dinhDang }) }));
   } catch (e) {
     alert('Lỗi: ' + e.message);
     nut.disabled = false;
@@ -1919,18 +1927,18 @@ async function xuatThueTeamKhac(nut) {
       thanhTienDo.capNhat(tienDo.daXong, tienDo.tongSo);
       if (tienDo.trangThai === 'loi') throw new Error(tienDo.loi || 'Tạo file thất bại');
     } while (tienDo.trangThai !== 'xong' && tienDo.trangThai !== 'huy');
-    if (tienDo.trangThai === 'huy') { alert('Đã dừng — chưa tạo file PDF.'); return; }
+    if (tienDo.trangThai === 'huy') { alert('Đã dừng — chưa tạo file.'); return; }
 
     if (tienDo.loiAnh.length) {
       await hienHopDo({
-        tieuDe: [`PDF THIẾU ${tienDo.loiAnh.length} ẢNH`, 'TÀI LIỆU CHƯA ĐẦY ĐỦ'],
-        moTa: 'File vẫn được tải về (ảnh thiếu đánh dấu ĐỎ ngay trong PDF và ở trang đầu). Sửa link trong Sheet Seller rồi xuất lại nếu cần đủ ảnh:',
+        tieuDe: [`FILE THIẾU ${tienDo.loiAnh.length} ẢNH`, 'TÀI LIỆU CHƯA ĐẦY ĐỦ'],
+        moTa: 'File vẫn được tải về (ảnh thiếu đánh dấu ĐỎ ngay trong file). Sửa link trong Sheet Seller rồi xuất lại nếu cần đủ ảnh:',
         danhSach: tienDo.loiAnh.map(l => `${l.sttKey} — ${l.nhan}: ${l.loi}${l.link ? ` (${l.link})` : ''}`),
       });
     }
     const res = await fetch(`/api/reports/don-can-in/tai-ve/${jobId}`, { credentials: 'include' });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Không tải được file');
-    taiFileTuBlob(await res.blob(), res.headers.get('Content-Disposition'), 'THUE_TEAM_KHAC.pdf');
+    taiFileTuBlob(await res.blob(), res.headers.get('Content-Disposition'), `THUE_TEAM_KHAC.${dinhDang}`);
   } catch (e) {
     alert('Lỗi: ' + e.message);
   } finally {

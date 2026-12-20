@@ -209,7 +209,7 @@ function moTaLichSu(dong, { anXuong = false, xuongDuocThay = [] } = {}) {
     case 'XUAT_EXCEL_GKE':
       return kq(`xuất Excel mua tracking thủ công GKE (${c.tenFile || '?'}${c.soDon > 1 ? `, cùng ${c.soDon} đơn` : ''}) — CHƯA phải đã mua tracking`);
     case 'XUAT_PDF_THUE_TEAM_KHAC':
-      return kq(`xuất PDF THUÊ TEAM KHÁC (${c.tenFile || '?'}${c.soDon > 1 ? `, cùng ${c.soDon} đơn` : ''})${c.soAnhLoi ? ` — THIẾU ${c.soAnhLoi} ẢNH` : ''}`,
+      return kq(`xuất ${c.dinhDang || 'PDF'} THUÊ TEAM KHÁC (${c.tenFile || '?'}${c.soDon > 1 ? `, cùng ${c.soDon} đơn` : ''})${c.soAnhLoi ? ` — THIẾU ${c.soAnhLoi} ẢNH` : ''}`,
         (c.anhLoi || []).map(l => doi('Ảnh thiếu', undefined, l)));
     case 'GHI_SHEET_SELLER': {
       const nhan = NHAN_LOAI_SHEET[c.loai] || c.loai || '';

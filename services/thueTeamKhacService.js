@@ -44,10 +44,10 @@ function ghiChuXuongHienThi(don) {
 
 // Thu nhỏ (giữ tỷ lệ, không phóng to) + nền đen cho vùng trong suốt + JPEG — nhận mọi định dạng sharp đọc được
 // (PNG/JPEG/WEBP/GIF/SVG...). Throw nếu không phải ảnh/ảnh hỏng. Promise.race: sharp kẹt thì không treo cả file.
-async function chuanHoaAnh(buffer) {
+async function chuanHoaAnh(buffer, maxCanh = CANH_DAI_TOI_DA) {
   const xuLy = sharp(buffer)
     .rotate() // xoay theo EXIF (ảnh chụp điện thoại) — khớp với ảnh khi mở link gốc
-    .resize(CANH_DAI_TOI_DA, CANH_DAI_TOI_DA, { fit: 'inside', withoutEnlargement: true })
+    .resize(maxCanh, maxCanh, { fit: 'inside', withoutEnlargement: true })
     .flatten({ background: '#000000' })
     .jpeg({ quality: 82 })
     .toBuffer({ resolveWithObject: true });
@@ -63,17 +63,17 @@ async function chuanHoaAnh(buffer) {
   }
 }
 
-async function xuLyAnh(moTa, buffer) {
+async function xuLyAnh(moTa, buffer, maxCanh) {
   if (!buffer || !buffer.length) return { ...moTa, loi: 'Không tải được ảnh (link hỏng, chưa chia sẻ quyền xem, hoặc quá thời gian chờ)' };
   try {
-    return { ...moTa, ...(await chuanHoaAnh(buffer)) };
+    return { ...moTa, ...(await chuanHoaAnh(buffer, maxCanh)) };
   } catch (err) {
     return { ...moTa, loi: `File tải về không đọc được như ảnh (${err.message})` };
   }
 }
 
 // 1 link -> [ảnh]: link thư mục Drive -> MỌI ảnh trong thư mục (link riêng từng ảnh + link thư mục); link khác -> 1 ảnh.
-async function taiMotLink(link) {
+async function taiMotLink(link, maxCanh) {
   try {
     const thuMuc = await layChiTietAnhThuMucDrive(link);
     if (thuMuc) {
@@ -81,19 +81,19 @@ async function taiMotLink(link) {
       const ketQua = [];
       for (let i = 0; i < thuMuc.length; i += SO_ANH_XU_LY_CUNG_LUC) {
         ketQua.push(...await Promise.all(thuMuc.slice(i, i + SO_ANH_XU_LY_CUNG_LUC).map(async f =>
-          xuLyAnh({ link: f.link, linkThuMuc: link, ten: f.ten }, await taiFileDriveTheoId(f.id)))));
+          xuLyAnh({ link: f.link, linkThuMuc: link, ten: f.ten }, await taiFileDriveTheoId(f.id), maxCanh))));
       }
       return ketQua;
     }
-    return [await xuLyAnh({ link }, await taiAnh(link))];
+    return [await xuLyAnh({ link }, await taiAnh(link), maxCanh)];
   } catch (err) {
     return [{ link, loi: `Không đọc được link (${err.message})` }];
   }
 }
 
 // -> [{ nhan: 'PNG'|'Mockup', anh: [{ link, linkThuMuc?, ten?, anh?, rong?, cao?, loi? }] }]
-const taiAnhCuaDon = don => chayVoiMaDon(don.STT_Key, () => _taiAnhCuaDon(don)); // mã đơn vào log lỗi Drive
-async function _taiAnhCuaDon(don) {
+const taiAnhCuaDon = (don, maxCanh) => chayVoiMaDon(don.STT_Key, () => _taiAnhCuaDon(don, maxCanh)); // mã đơn vào log lỗi Drive
+async function _taiAnhCuaDon(don, maxCanh) {
   const ketQua = [];
   for (const { cot, nhan } of NGUON_ANH) {
     const giaTriO = String(don[cot] || '').trim();
@@ -109,9 +109,9 @@ async function _taiAnhCuaDon(don) {
         const trongThuMuc = a.driveFileId && /\/folders\//.test(a.urlGoc);
         anh.push(await xuLyAnh(trongThuMuc
           ? { link: `https://drive.google.com/file/d/${a.driveFileId}/view`, linkThuMuc: a.urlGoc, ten: a.ten }
-          : { link: a.urlGoc }, a.buffer));
+          : { link: a.urlGoc }, a.buffer, maxCanh));
       }
-    } else for (const link of links) anh.push(...await taiMotLink(link));
+    } else for (const link of links) anh.push(...await taiMotLink(link, maxCanh));
     ketQua.push({ nhan, anh });
   }
   return ketQua;
@@ -394,4 +394,93 @@ async function taoPdfThueTeamKhac(dsDonGoc, { thoiGianXuat, nguoiXuat, onTienDo,
   return { buffer: Buffer.concat(chunks), dsLoi, tongAnh };
 }
 
-module.exports = { taoPdfThueTeamKhac, tachLink, ghiChuXuongHienThi, chuanHoaAnh, GHI_CHU_THAM_KHAO }; // chuanHoaAnh: dùng lại ở services/qc/qcService.js (QC2)
+// ---------- CSV / XLSX (bổ sung 20/12/2026, theo yêu cầu người dùng: nút THUÊ TEAM KHÁC chọn PDF/CSV/XLSX) ----------
+// 10 trường chữ GIỐNG HỆT bản PDF (xem cacHangThongTin) — PDF/CSV/XLSX luôn cùng bộ trường + cùng thứ tự.
+function truongBanGiao(don, ghiChuXuong) {
+  return [
+    ['Mã đơn hàng', don.STT_Key],
+    ['Tên khách hàng', don.TEN],
+    ['Ngày lên đơn', dinhDangNgay(don.NGAY_LEN_DON) || don.NGAY_LEN_DON],
+    ['Số lượng', don.SO_LUONG],
+    ['Kích thước', don.KICH_THUOC],
+    ['Màu sắc', don.MAU_SAC],
+    ['Loại', don.LOAI],
+    ['Vị trí thêu', don.VI_TRI_1],
+    ['Ghi chú', don.GHI_CHU],
+    ['Ghi chú xưởng', ghiChuXuong],
+  ];
+}
+const NHAN_TRUONG = truongBanGiao({}, '').map(([k]) => k);
+
+// CSV: mỗi ĐƠN 1 dòng (links-only — KHÔNG tải ảnh, không gọi Drive). Cột link = các link http(s) trong ô (gộp xuống dòng),
+// ô không có link hợp lệ thì giữ nguyên nội dung thô + cờ ở cột "Thiếu ảnh". Dùng helper taoCsv (BOM + chống công thức Excel).
+function taoCsvThueTeamKhac(dsDonGoc, { onTienDo } = {}) {
+  const { taoCsv } = require('./baoCaoVanHanhService');
+  const COT = [...NHAN_TRUONG, 'Link PNG', 'Link Mockup', 'Thiếu ảnh'];
+  const ds = dsDonGoc.map(don => {
+    const r = Object.fromEntries(truongBanGiao(don, ghiChuXuongHienThi(don)).map(([k, v]) => [k, v == null ? '' : String(v).trim()]));
+    const link = (cot) => {
+      const ls = tachLink(don[cot]);
+      return { ds: ls, o: ls.length ? ls.join('\n') : String(don[cot] || '').trim() };
+    };
+    const png = link('DUONG_DAN_URL'), mockup = link('MOCKUP');
+    r['Link PNG'] = png.o; r['Link Mockup'] = mockup.o;
+    const thieu = [];
+    if (!png.ds.length) thieu.push(png.o ? 'PNG: link không hợp lệ' : 'Thiếu PNG');
+    if (!mockup.ds.length) thieu.push(mockup.o ? 'Mockup: link không hợp lệ' : 'Thiếu Mockup');
+    r['Thiếu ảnh'] = thieu.join('; ');
+    if (onTienDo) onTienDo();
+    return r;
+  });
+  return { buffer: Buffer.from(taoCsv(COT, ds), 'utf8'), dsLoi: [], tongAnh: 0 };
+}
+
+// XLSX: mỗi ẢNH 1 dòng (trường đơn lặp lại) + Loại ảnh / Tên file / Link + THUMBNAIL nhúng. Ảnh thiếu/hỏng -> ô đỏ
+// "KHÔNG CÓ ẢNH" (như PDF) và vào dsLoi để giao diện cảnh báo. Tải ảnh qua taiAnhCuaDon (dùng lại pipeline của PDF),
+// thumbnail nhỏ (MAX_THUMB px) cho file nhẹ. onTienDo/kiemTraHuy: tiến độ + nút Dừng chung với PDF.
+const MAX_THUMB = 240; // px cạnh dài thumbnail trong XLSX (PDF dùng 1400 để in; XLSX chỉ xem nên nhỏ cho nhẹ file)
+const RONG_COT = [...NHAN_TRUONG.map((k) => (k === 'Tên khách hàng' ? 22 : /Ghi chú/.test(k) ? 30 : 14)), 10, 22, 42, Math.round(MAX_THUMB / 7) + 2];
+async function taoXlsxThueTeamKhac(dsDonGoc, { onTienDo, kiemTraHuy } = {}) {
+  const ExcelJS = require('exceljs');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Bàn giao');
+  const COT = [...NHAN_TRUONG, 'Loại ảnh', 'Tên file', 'Link', 'Ảnh'];
+  const COT_ANH = COT.length; // 1-based cột "Ảnh"
+  ws.columns = COT.map((h, i) => ({ header: h, width: RONG_COT[i] }));
+  ws.getRow(1).font = { bold: true };
+  ws.getRow(1).alignment = { vertical: 'middle', wrapText: true };
+  ws.views = [{ state: 'frozen', ySplit: 1 }];
+
+  const dsLoi = [];
+  let tongAnh = 0;
+  for (const don of dsDonGoc) {
+    if (kiemTraHuy && kiemTraHuy()) return null;
+    const nhom = await taiAnhCuaDon(don, MAX_THUMB);
+    const truong = truongBanGiao(don, ghiChuXuongHienThi(don)).map(([, v]) => (v == null ? '' : String(v).trim()));
+    for (const g of nhom) {
+      for (const a of g.anh) {
+        const chuLoi = a.loi ? `KHÔNG CÓ ẢNH — ${a.loi}` : '';
+        const row = ws.addRow([...truong, g.nhan, a.ten || '', a.link || '', chuLoi]);
+        row.alignment = { vertical: 'top', wrapText: true };
+        if (a.link && laLinkHttp(a.link)) row.getCell(COT_ANH - 1).value = { text: a.link, hyperlink: a.link };
+        const oAnh = row.getCell(COT_ANH);
+        if (a.loi) {
+          dsLoi.push({ sttKey: don.STT_Key, nhan: g.nhan, link: a.link, loi: a.loi });
+          oAnh.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+          oAnh.font = { color: { argb: 'FFB91C1C' }, bold: true };
+          row.height = Math.min(4, Math.ceil(chuLoi.length / RONG_COT[COT_ANH - 1])) * 14 + 4; // cao đủ ~số dòng chữ lỗi, tối đa 4 dòng
+          continue;
+        }
+        const imgId = wb.addImage({ buffer: a.anh, extension: 'jpeg' });
+        ws.addImage(imgId, { tl: { col: COT_ANH - 1 + 0.08, row: row.number - 1 + 0.08 }, ext: { width: a.rong, height: a.cao } });
+        row.height = a.cao * 0.75 + 6; // px -> pt, chừa lề
+        a.anh = null; // đã nhúng — nhả bộ nhớ
+        tongAnh++;
+      }
+    }
+    if (onTienDo) onTienDo();
+  }
+  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), dsLoi, tongAnh };
+}
+
+module.exports = { taoPdfThueTeamKhac, taoCsvThueTeamKhac, taoXlsxThueTeamKhac, tachLink, ghiChuXuongHienThi, chuanHoaAnh, GHI_CHU_THAM_KHAO }; // chuanHoaAnh: dùng lại ở services/qc/qcService.js (QC2)
