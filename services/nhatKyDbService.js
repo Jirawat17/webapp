@@ -712,6 +712,7 @@ module.exports = {
   layHoatDongHoaDon, layHoatDongNguoiDung, layHoatDongNhomNguoi, layHoatDongTheoLoai,
   ghiNhatKyQuetHangLoat, xoaNhatKyQuetHangLoatTheoDon,
   ghiLogsTracking, layTatCaLogsTracking, xoaLogsTrackingTheoDon,
+  themNhatKyThayDoi, layNhatKyThayDoi, xoaNhatKyThayDoi, thongKeNguonDocDon,
   ghiInDon, layThongKeIn, layDanhSachCanhBaoIn, layLichSuInDon, boQuaCanhBaoIn,
 };
 
@@ -765,4 +766,38 @@ function layLichSuInDon(sttKey) {
 
 function boQuaCanhBaoIn(sttKey, soLan) {
   db.prepare(`INSERT OR REPLACE INTO in_don_bo_qua (stt_key, bo_qua_tai_so_lan) VALUES (?, ?)`).run(sttKey, soLan || 0);
+}
+
+// ---------- Nhật ký thay đổi hệ thống (19/12/2026, theo yêu cầu người dùng) ----------
+// Ghi lại thay đổi đã thực hiện để báo cáo tuần so sánh trước/sau và đánh giá hiệu quả (services/baoCaoLogService.js#duLieuChanDoanTuan,
+// services/troLyAiService.js#deXuatCaiThienTuan). chi_so = khoá chỉ số muốn theo dõi (do_tre / loi / nguon / poll / upload / qc);
+// trống = chỉ xem số liệu chung quanh ngày đổi. luc = giờ VN đầy đủ (thoiGianVNISOString) để so cùng định dạng với các bảng số đo.
+db.exec(`CREATE TABLE IF NOT EXISTS nhat_ky_thay_doi (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  luc TEXT NOT NULL DEFAULT '',
+  phien_ban TEXT NOT NULL DEFAULT '',
+  mo_ta TEXT NOT NULL DEFAULT '',
+  chi_so TEXT NOT NULL DEFAULT '',
+  ghi_chu TEXT NOT NULL DEFAULT ''
+)`);
+db.exec(`CREATE INDEX IF NOT EXISTS idx_nhat_ky_thay_doi_luc ON nhat_ky_thay_doi(luc)`);
+const _cauThemThayDoi = db.prepare(`INSERT INTO nhat_ky_thay_doi (luc, phien_ban, mo_ta, chi_so, ghi_chu) VALUES (@luc, @phienBan, @moTa, @chiSo, @ghiChu)`);
+function themNhatKyThayDoi({ luc, phienBan, moTa, chiSo, ghiChu } = {}) {
+  return _cauThemThayDoi.run({ luc: luc || '', phienBan: phienBan || '', moTa: moTa || '', chiSo: chiSo || '', ghiChu: ghiChu || '' }).lastInsertRowid;
+}
+// tuLuc: mốc giờ VN đầy đủ — lọc thay đổi còn trong tầm theo dõi; gioiHan cho danh sách ở Settings.
+function layNhatKyThayDoi({ tuLuc, gioiHan } = {}) {
+  const dk = tuLuc ? 'WHERE luc >= ?' : '';
+  const ts = tuLuc ? [String(tuLuc)] : [];
+  return db.prepare(`SELECT id, luc, phien_ban, mo_ta, chi_so, ghi_chu FROM nhat_ky_thay_doi ${dk} ORDER BY luc DESC, id DESC LIMIT ?`).all(...ts, gioiHan || 200);
+}
+const _cauXoaThayDoi = db.prepare(`DELETE FROM nhat_ky_thay_doi WHERE id = ?`);
+function xoaNhatKyThayDoi(id) { return _cauXoaThayDoi.run(id).changes; }
+
+// Tỷ lệ nguồn đọc đơn (bo_nho / cache_sheet / doc_sheet / cache_cu_loi) từ chi_tiet.mayChu.nguon của Logs_UploadAnh (nhãn thêm commit
+// 8b95fa98 — chỉ có dữ liệu sau khi deploy bản đó). tuLuc/denLuc = giờ VN đầy đủ. -> [{ nguon, n }].
+function thongKeNguonDocDon(tuLuc, denLuc) {
+  return db.prepare(`SELECT nguon, COUNT(*) n FROM (
+      SELECT json_extract(${SQL_CT}, '$.mayChu.nguon') nguon FROM logs_upload_anh WHERE luc >= ? AND luc < ?)
+    WHERE nguon IS NOT NULL GROUP BY nguon`).all(String(tuLuc), String(denLuc));
 }

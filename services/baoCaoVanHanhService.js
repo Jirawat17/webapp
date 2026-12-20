@@ -572,5 +572,5 @@ async function guiTinDai(guiTinNhan, chat, text, token) {
   return { ok: true };
 }
 
-module.exports = { thongKeTocDo, gomSoDo, donSoDoCu, thongKeMang, taoCsvDoMang, thongKeMangMayChu, taoCsvDoMangMayChu, thongKeDuongTruyen, taoCsvTocDo, taoCsv, danhSachLoiDuLieu, taoFileLoiDuLieu, guiLoiDuLieu, tinhBaoCaoTuan, vanBanBaoCaoTuan, taoBaoCaoTuan, guiTinDai,
+module.exports = { thongKeTocDo, gomSoDo, phanVi, tomTatMang, donSoDoCu, thongKeMang, taoCsvDoMang, thongKeMangMayChu, taoCsvDoMangMayChu, thongKeDuongTruyen, taoCsvTocDo, taoCsv, danhSachLoiDuLieu, taoFileLoiDuLieu, guiLoiDuLieu, tinhBaoCaoTuan, vanBanBaoCaoTuan, taoBaoCaoTuan, guiTinDai,
   tinhBaoCaoTheoNguoi, vanBanBaoCaoTheoNguoi, taoBaoCaoTheoNguoi };

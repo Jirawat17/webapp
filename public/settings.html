@@ -339,6 +339,27 @@
       <button type="button" class="btn-hanh-dong phu" onclick="guiThuTinAi('sang', this)">Gửi thử tóm tắt sáng</button>
       <button type="button" class="btn-hanh-dong phu" onclick="guiThuTinAi('theo-nguoi', this)">Gửi thử báo cáo theo người</button>
     </div>
+    <h4>Đề xuất cải thiện tuần (Claude đánh giá toàn hệ thống)</h4>
+    <p class="st-ghi-chu-truong">Mỗi tuần hệ thống gom số liệu 7 ngày (hiệu suất, lỗi, mạng, tải ảnh, QC, tracking, cảnh báo, sao lưu) để Claude đánh giá và đề xuất việc nên làm, kèm so sánh trước/sau cho các thay đổi đã ghi bên dưới. Chỉ gửi số tổng hợp tới Anthropic, không kèm dữ liệu khách. Tốn phí token mỗi tuần một lần.</p>
+    <div class="bao-cao-form">
+      <label style="align-self:end"><input type="checkbox" id="ai-dexuat-bat"> Gửi đề xuất tuần</label>
+      <div class="truong"><label for="ai-dexuat-thu">Thứ</label><select id="ai-dexuat-thu">
+        <option value="1">Thứ 2</option><option value="2">Thứ 3</option><option value="3">Thứ 4</option><option value="4">Thứ 5</option><option value="5">Thứ 6</option><option value="6">Thứ 7</option><option value="0">Chủ nhật</option>
+      </select></div>
+      <div class="truong"><label for="ai-dexuat-gio">Giờ gửi</label><input type="time" id="ai-dexuat-gio"></div>
+      <div class="truong"><label for="ai-dexuat-model">Model</label><select id="ai-dexuat-model"></select></div>
+      <button type="button" class="btn-hanh-dong phu" onclick="guiThuTinAi('de-xuat', this)">Gửi thử đề xuất tuần</button>
+    </div>
+    <h4>Nhật ký thay đổi hệ thống</h4>
+    <p class="st-ghi-chu-truong">Ghi lại thay đổi đã thực hiện để báo cáo tuần so sánh trước/sau và đánh giá hiệu quả. "Chỉ số theo dõi" giúp so đúng mặt bị tác động; để trống nếu chưa rõ. Trùng theo thời gian chưa chắc là nhân quả.</p>
+    <div class="bao-cao-form">
+      <div class="truong" style="flex:1;min-width:220px"><label for="td-mo-ta">Mô tả thay đổi</label><input type="text" id="td-mo-ta" placeholder="vd: thêm cache đọc đơn 5 giây"></div>
+      <div class="truong"><label for="td-chi-so">Chỉ số theo dõi</label><select id="td-chi-so">
+        <option value="">(không gắn)</option><option value="do_tre">Độ trễ</option><option value="loi">Lỗi</option><option value="nguon">Nguồn đọc đơn</option><option value="poll">Poll tracking</option><option value="upload">Tải ảnh</option><option value="qc">QC</option>
+      </select></div>
+      <button type="button" class="btn-hanh-dong phu" onclick="themThayDoi(this)" style="align-self:end">+ Thêm</button>
+    </div>
+    <div id="ds-thay-doi" style="margin-top:var(--space-2)"></div>
     <div class="bao-cao-form" style="margin-top:var(--space-3)">
       <button type="button" class="btn-hanh-dong" id="btn-luu-ai">Lưu</button>
       <button type="button" class="btn-hanh-dong phu" id="btn-ai-ma-lien-ket">Tạo mã liên kết Telegram</button>
@@ -1104,6 +1125,12 @@ function veTroLyAi(kq) {
   document.getElementById('btn-ai-xoa-tg').style.display = tg.coToken ? '' : 'none';
   document.getElementById('ai-sang-bat').checked = kq.sang.bat;
   document.getElementById('ai-sang-gio').value = kq.sang.gio;
+  const tenModel = (ai.dsModel.find(m => m.id === ai.model) || {}).ten || ai.model;
+  document.getElementById('ai-dexuat-model').innerHTML = `<option value="" ${ai.modelDeXuat ? '' : 'selected'}>Theo Trợ lý AI (${escapeHtml(tenModel)})</option>` +
+    ai.dsModel.map(m => `<option value="${escapeHtml(m.id)}" ${m.id === ai.modelDeXuat ? 'selected' : ''}>${escapeHtml(m.ten)}</option>`).join('');
+  document.getElementById('ai-dexuat-bat').checked = kq.deXuat.bat;
+  document.getElementById('ai-dexuat-thu').value = String(kq.deXuat.thu);
+  document.getElementById('ai-dexuat-gio').value = kq.deXuat.gio;
 }
 async function guiThuTinAi(loai, btn) {
   btn.disabled = true;
@@ -1115,14 +1142,45 @@ async function guiThuTinAi(loai, btn) {
   finally { btn.disabled = false; }
 }
 async function taiTroLyAi() {
-  try { veTroLyAi(await apiFetch('/chatbot/cau-hinh')); }
+  try { veTroLyAi(await apiFetch('/chatbot/cau-hinh')); taiNhatKyThayDoi(); }
   catch (e) { thongBaoGke('Không tải được Trợ lý AI: ' + e.message, true, 'thong-bao-ai'); }
+}
+async function taiNhatKyThayDoi() {
+  try {
+    const ds = await apiFetch('/chatbot/nhat-ky-thay-doi');
+    document.getElementById('ds-thay-doi').innerHTML = ds.length ? ds.map(t => `
+      <div style="display:flex;gap:var(--space-2);align-items:baseline;padding:var(--space-1) 0;border-bottom:1px solid var(--color-border,#e5e7eb)">
+        <span style="color:var(--color-text-muted);white-space:nowrap">${escapeHtml(String(t.luc).slice(0, 16).replace('T', ' '))}</span>
+        <span style="flex:1;min-width:0">${escapeHtml(t.mo_ta)}${t.chi_so ? ` <small style="color:var(--color-text-muted)">[${escapeHtml(t.chi_so)}]</small>` : ''}</span>
+        <button type="button" class="btn-hanh-dong phu nguy-hiem" onclick="xoaThayDoi(${t.id}, this)">Xoá</button>
+      </div>`).join('') : '<p class="st-ghi-chu-truong">Chưa ghi thay đổi nào.</p>';
+  } catch (e) { thongBaoGke('Không tải được nhật ký thay đổi: ' + e.message, true, 'thong-bao-ai'); }
+}
+async function themThayDoi(btn) {
+  const moTa = document.getElementById('td-mo-ta').value.trim();
+  if (!moTa) return thongBaoGke('Nhập mô tả thay đổi trước đã.', true, 'thong-bao-ai');
+  btn.disabled = true;
+  try {
+    await apiFetch('/chatbot/nhat-ky-thay-doi', { method: 'POST', body: JSON.stringify({ moTa, chiSo: document.getElementById('td-chi-so').value }) });
+    document.getElementById('td-mo-ta').value = '';
+    await taiNhatKyThayDoi();
+    thongBaoGke('Đã ghi thay đổi.', false, 'thong-bao-ai');
+  } catch (e) { thongBaoGke('Chưa ghi được: ' + e.message, true, 'thong-bao-ai'); }
+  finally { btn.disabled = false; }
+}
+async function xoaThayDoi(id, btn) {
+  if (!await hopXacNhan('Xoá dòng nhật ký này?')) return;
+  btn.disabled = true;
+  try { await apiFetch('/chatbot/nhat-ky-thay-doi/' + id, { method: 'DELETE' }); await taiNhatKyThayDoi(); }
+  catch (e) { thongBaoGke('Chưa xoá được: ' + e.message, true, 'thong-bao-ai'); btn.disabled = false; }
 }
 async function luuTroLyAi(them, hoi) {
   if (hoi && !await hopXacNhan(hoi)) return;
   const body = { apiKey: document.getElementById('ai-api-key').value.trim(), model: document.getElementById('ai-model').value,
     tgToken: document.getElementById('ai-tg-token').value.trim(),
-    sangBat: document.getElementById('ai-sang-bat').checked, sangGio: document.getElementById('ai-sang-gio').value || '07:30', ...them };
+    sangBat: document.getElementById('ai-sang-bat').checked, sangGio: document.getElementById('ai-sang-gio').value || '07:30',
+    deXuatBat: document.getElementById('ai-dexuat-bat').checked, deXuatThu: document.getElementById('ai-dexuat-thu').value, deXuatGio: document.getElementById('ai-dexuat-gio').value || '20:30',
+    modelDeXuat: document.getElementById('ai-dexuat-model').value, ...them };
   try {
     veTroLyAi(await apiFetch('/chatbot/cau-hinh', { method: 'PUT', body: JSON.stringify(body) }));
     document.getElementById('ai-api-key').value = ''; document.getElementById('ai-tg-token').value = '';

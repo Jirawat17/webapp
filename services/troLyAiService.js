@@ -15,6 +15,7 @@ const { parseNgay, thoiGianVNISOString } = require('./dateUtils');
 
 const MODEL = {
   'claude-opus-5-5': 'Claude Opus 5.5 — mạnh nhất ($4 / $20 mỗi triệu token vào / ra)',
+  'claude-opus-4-8': 'Claude Opus 4.8 — mạnh, đời trước 5.5 ($5 / $25)',
   'claude-sonnet-5-5': 'Claude Sonnet 5.5 — cân bằng ($2 / $10)',
   'claude-haiku-5-5': 'Claude Haiku 5.5 — rẻ, nhanh ($0.10 / $0.50)',
 };
@@ -27,18 +28,23 @@ const HET_HAN_MS = 2 * 60 * 60 * 1000;
 // ---------- Cấu hình ----------
 function layCauHinh() {
   const c = caiDat.layCaiDatVanHanh();
-  return { apiKey: c.AI_API_KEY || '', model: MODEL[c.AI_MODEL] ? c.AI_MODEL : MODEL_MAC_DINH };
+  return { apiKey: c.AI_API_KEY || '', model: MODEL[c.AI_MODEL] ? c.AI_MODEL : MODEL_MAC_DINH,
+    modelDeXuat: MODEL[c.AI_MODEL_DE_XUAT] ? c.AI_MODEL_DE_XUAT : '' }; // '' = theo model Trợ lý (đề xuất tuần)
 }
 function thongTinCauHinh() {
-  const { apiKey, model } = layCauHinh();
-  return { coApiKey: !!apiKey, apiKeyCuoi: apiKey ? apiKey.slice(-4) : '', model, dsModel: Object.entries(MODEL).map(([id, ten]) => ({ id, ten })) };
+  const { apiKey, model, modelDeXuat } = layCauHinh();
+  return { coApiKey: !!apiKey, apiKeyCuoi: apiKey ? apiKey.slice(-4) : '', model, modelDeXuat, dsModel: Object.entries(MODEL).map(([id, ten]) => ({ id, ten })) };
 }
 // apiKey: undefined / '' = giữ key cũ; null = xoá.
-function luuCauHinh({ apiKey, model }) {
+function luuCauHinh({ apiKey, model, modelDeXuat }) {
   const ghi = {};
   if (model !== undefined) {
     if (!MODEL[model]) throw new Error('Model không hợp lệ');
     ghi.AI_MODEL = model;
+  }
+  if (modelDeXuat !== undefined) {
+    if (modelDeXuat && !MODEL[modelDeXuat]) throw new Error('Model đề xuất tuần không hợp lệ');
+    ghi.AI_MODEL_DE_XUAT = modelDeXuat || ''; // '' = theo model Trợ lý
   }
   if (apiKey === null) ghi.AI_API_KEY = '';
   else if (apiKey) {
@@ -341,4 +347,174 @@ async function tomTatBuoiSang(user, ms = Date.now()) {
   }
 }
 
-module.exports = { hoi, batDauLai, thongTinCauHinh, luuCauHinh, CONG_CU, thucThi, MODEL, tomTatBuoiSang };
+// ---------- Đề xuất cải thiện tuần (19/12/2026, theo yêu cầu người dùng) ----------
+// Gom số liệu 7 ngày mọi mặt vận hành (số do app tính, chính xác); Claude đánh giá + đề xuất việc nên làm xếp theo tác động, kèm đánh giá
+// hiệu quả các thay đổi đã ghi trong nhat_ky_thay_doi (so trước/sau ngày đổi). Gửi riêng superadmin qua bot Trợ lý (baoCaoLogService#
+// guiDeXuatTuan; thứ + giờ + model chọn ở Settings). AI lỗi / chưa có key -> vẫn trả bản số liệu thô.
+const vnISO = ms => thoiGianVNISOString(new Date(ms));
+const _P = (ds, p) => require('./baoCaoVanHanhService').phanVi(ds, p);
+const _gon = v => (v == null ? '—' : v);
+
+// Số liệu GỌN của 1 cửa sổ [tuMs, denMs) cho so trước/sau mỗi thay đổi (không gọi AI). dsLoiMoc = mốc lỗi đã đọc 1 LẦN ở duLieuChanDoanTuan
+// (tránh đọc lại file log mỗi cửa sổ -> chặn event-loop); mocGiuLog = mốc giữ log (ms-30 ngày) để chia tỷ lệ lỗi theo số ngày THỰC còn log
+// (không thấp giả cho thay đổi cũ hơn mốc giữ log).
+function soLieuGon(tuMs, denMs, dsLoiMoc = [], mocGiuLog) {
+  const bc = require('./baoCaoVanHanhService'), nhatKy = require('./nhatKyDbService');
+  const tuThuc = mocGiuLog ? Math.max(tuMs, mocGiuLog) : tuMs;
+  const soNgay = Math.max(1, (denMs - tuThuc) / 86400000);
+  const msAll = [];
+  for (const arr of bc.gomSoDo(tuMs, denMs).values()) for (const v of arr) msAll.push(v);
+  const soLoi = dsLoiMoc.filter(t => t >= tuThuc && t < denMs).length;
+  const nguon = nhatKy.thongKeNguonDocDon(vnISO(tuMs), vnISO(denMs));
+  const tongNguon = nguon.reduce((a, b) => a + b.n, 0);
+  const docSheet = (nguon.find(x => x.nguon === 'doc_sheet') || {}).n || 0;
+  return { p90ms: msAll.length ? _P(msAll, 0.9) : null, loiMoiNgay: Math.round(soLoi / soNgay),
+    docSheetTyLe: tongNguon ? Math.round((docSheet / tongNguon) * 100) : null };
+}
+
+async function duLieuChanDoanTuan(user, ms = Date.now()) {
+  const bc = require('./baoCaoVanHanhService'), baoCaoLog = require('./baoCaoLogService'), nhatKy = require('./nhatKyDbService');
+  const TUAN = 7 * 86400000, tuMs = ms - TUAN, truocMs = ms - 2 * TUAN;
+  const { rows } = await orderService.getAll();
+  const donTheoQuyen = await orderService.ganTenKhachHang(orderService.filterForRole(rows, user));
+  const ctx = { user, donTheoQuyen };
+
+  // (1) Độ trễ thao tác: tuần này vs tuần trước (P50/P90/P95/P99).
+  const nay = bc.gomSoDo(tuMs, ms), truoc = bc.gomSoDo(truocMs, tuMs);
+  const doTre = [...nay.keys()].sort((a, b) => (nay.get(b) || []).length - (nay.get(a) || []).length).map(t => {
+    const a = nay.get(t) || [], b = truoc.get(t) || [];
+    return { thaoTac: t, soLuot: a.length, p50: _P(a, 0.5), p90: _P(a, 0.9), p95: _P(a, 0.95), p99: _P(a, 0.99), p90TuanTruoc: b.length ? _P(b, 0.9) : null };
+  });
+
+  // (2) Lỗi + khởi động lại + poll tracking (log 7 ngày).
+  const loiNay = baoCaoLog.docLoiTrongKhoang(tuMs, ms), loiTruoc = baoCaoLog.docLoiTrongKhoang(truocMs, tuMs);
+  const soDongPoll = loiNay.dong.filter(d => /\[ERROR\]/.test(d) && /(chưa có vận đơn|chưa có thông tin [Tt]racking|GKE)/.test(d)).length;
+
+  // (3) Nguồn đọc đơn (chỉ có số sau khi deploy nhãn nguồn).
+  const nguon = nhatKy.thongKeNguonDocDon(vnISO(tuMs), vnISO(ms));
+  const tongNguon = nguon.reduce((a, b) => a + b.n, 0);
+  const nguonObj = Object.fromEntries(nguon.map(x => [x.nguon, x.n]));
+
+  // (4) Mạng 7 ngày (số).
+  const dm = nhatKy.layDoMang(vnISO(tuMs), vnISO(ms));
+  const msCfVe = nhatKy.layDoMangMayChu(vnISO(tuMs), vnISO(ms)).map(d => d.ms_cf_may_chu).filter(v => v != null);
+  const mang = { dienThoai: bc.tomTatMang(dm), mayChuGiuaMs: _P(msCfVe, 0.5), mayChuP90Ms: _P(msCfVe, 0.9), mayChuSoLan: msCfVe.length };
+
+  // (5) Tải ảnh.
+  const ua = nhatKy.layDoLogsUploadAnh(vnISO(tuMs), vnISO(ms)).filter(r => r.su_kien === 'CHUP_ANH');
+  const taiAnh = { ok: ua.filter(r => r.ket_qua === 'OK').length, loi: ua.filter(r => r.ket_qua === 'LOI').length, cham: ua.filter(r => r.ket_qua === 'OK' && r.tong_ms > 8000).length };
+
+  // (6) QC.
+  const qcLog = nhatKy.layQcLogTrongKhoang(vnISO(tuMs), vnISO(ms));
+  const qc = { tong: qcLog.length, fail: qcLog.filter(q => q.KetQua === 'FAIL').length, canCheck: qcLog.filter(q => q.KetQua === 'CAN_CHECK_LAI').length };
+
+  // (7) Tracking + GKE + cảnh báo đơn.
+  const tracking = await thucThi('tinh_trang_mua_tracking', {}, ctx);
+  const gke = require('./gkeService').tomTatTaiKhoanGke().map(({ id, ...t }) => t);
+  const alertService = require('./alertService'), { TRANG_THAI_KET_THUC } = require('../data/pipelineTinhTrang');
+  const cauHinhCb = alertService.layCauHinhCanhBao(), canhBao = { DO: 0, CAM: 0, VANG: 0 };
+  for (const r of donTheoQuyen) if (!TRANG_THAI_KET_THUC.includes(r.TRANG_THAI_XUONG)) { const m = alertService.tinhMucCanhBao(r, cauHinhCb); if (canhBao[m] != null) canhBao[m]++; }
+
+  // (8) Sao lưu: file backup mới nhất.
+  const backup = {};
+  try {
+    const fsx = require('fs'), pth = require('path'), thuMuc = require('./backupDbService').THU_MUC_BACKUP;
+    const mt = fsx.readdirSync(thuMuc).map(f => { try { return fsx.statSync(pth.join(thuMuc, f)).mtimeMs; } catch { return 0; } }).filter(Boolean);
+    backup.lanCuoi = mt.length ? vnISO(Math.max(...mt)).slice(0, 16).replace('T', ' ') : null;
+  } catch (e) { backup.loi = e.message; }
+
+  // (9) Thay đổi đã ghi trong 28 ngày + so trước/sau (quá mới thì "đang theo dõi").
+  const mocGiuLog = ms - 30 * 86400000; // log server giữ 30 ngày (logCapture.SO_NGAY_GIU_LOG)
+  const dsNhatKy = nhatKy.layNhatKyThayDoi({ tuLuc: vnISO(ms - 28 * 86400000), gioiHan: 20 });
+  const dsLoiMoc = dsNhatKy.length ? baoCaoLog.docLoiMoc(ms - 35 * 86400000, ms) : []; // ĐỌC LOG 1 LẦN cho mọi cửa sổ trước/sau
+  const thayDoi = dsNhatKy.map(t => {
+    const d = Date.parse(t.luc), moi = Number.isFinite(d) && ms - d < 3 * 86400000;
+    const chung = { luc: String(t.luc).slice(0, 16).replace('T', ' '), moTa: t.mo_ta, chiSo: t.chi_so, phienBan: t.phien_ban };
+    return Number.isFinite(d) && !moi
+      ? { ...chung, truoc: soLieuGon(d - TUAN, d, dsLoiMoc, mocGiuLog), sau: soLieuGon(d, ms, dsLoiMoc, mocGiuLog) }
+      : { ...chung, dangTheoDoi: true };
+  });
+
+  return {
+    luc: vnISO(ms).slice(0, 16).replace('T', ' '), tuan: { tu: vnISO(tuMs).slice(0, 10), den: vnISO(ms).slice(0, 10) },
+    doTre,
+    loi: { soLoi: loiNay.soLoi, soLoiTuanTruoc: loiTruoc.soLoi, soCanhBao: loiNay.soCanhBao, khoiDongLai: loiNay.cacLanKhoiDong.length, soDongLoiPoll: soDongPoll, nhomLoi: loiNay.nhomLoi },
+    nguon: { ...nguonObj, docSheetTyLe: tongNguon ? Math.round(((nguonObj.doc_sheet || 0) / tongNguon) * 100) : null },
+    mang, taiAnh, qc,
+    tracking: { soDonTheoTrangThai: tracking.soDonTheoTrangThai, gke },
+    canhBaoDon: canhBao, backup, thayDoi,
+  };
+}
+
+const HUONG_DAN_DE_XUAT = [
+  'Viết bản ĐÁNH GIÁ VẬN HÀNH TUẦN gửi người quản lý xưởng qua Telegram (chữ thường, không Markdown, không **, không bảng).',
+  'Bố cục ba phần:',
+  '1) Mỗi mặt một dòng trạng thái, mở đầu bằng [ổn] hoặc [chú ý] hoặc [xấu] rồi tới số chính: hiệu suất độ trễ, lỗi, mạng, tải ảnh, QC, tracking, cảnh báo đơn, sao lưu.',
+  '2) Việc nên làm: 3 đến 5 việc xếp theo tác động, mỗi việc kèm con số đã kích hoạt nó.',
+  '3) Thay đổi tuần qua: với mỗi thay đổi có số trước và sau, kết luận ăn thua hay chưa rõ hay xấu đi, và nói rõ đây là trùng theo thời gian chứ chưa chắc nhân quả. Thay đổi đang theo dõi thì ghi một dòng.',
+  'CHỈ dùng số liệu dưới đây, không suy đoán thêm, không bịa số. Con số do hệ thống tính. Mặt nào không có gì đáng chú ý thì một dòng ngắn. Tối đa khoảng 40 dòng.',
+  'Khoá chỉ số trong thayDoi: do_tre độ trễ, loi lỗi, nguon nguồn đọc đơn, poll vòng poll tracking, upload tải ảnh, qc kiểm ảnh.',
+].join('\n');
+
+function banDeXuatTho(d) {
+  const dong = [
+    `Tuần ${d.tuan.tu} → ${d.tuan.den}`,
+    `Độ trễ P90 (ms, tuần này/tuần trước): ${d.doTre.slice(0, 6).map(x => `${x.thaoTac} ${_gon(x.p90)}/${_gon(x.p90TuanTruoc)}`).join(' · ') || 'không có'}`,
+    `Lỗi: ${d.loi.soLoi} (tuần trước ${d.loi.soLoiTuanTruoc}) · cảnh báo ${d.loi.soCanhBao} · khởi động lại ${d.loi.khoiDongLai} · dòng lỗi poll ${d.loi.soDongLoiPoll}`,
+    `Nguồn đọc đơn: bộ nhớ ${d.nguon.bo_nho || 0} · cache ${d.nguon.cache_sheet || 0} · Sheets thật ${d.nguon.doc_sheet || 0}${d.nguon.docSheetTyLe != null ? ` (${d.nguon.docSheetTyLe}%)` : ''}`,
+    `Mạng điện thoại: ${d.mang.dienThoai.n} lần · giữa ${_gon(d.mang.dienThoai.giua)}ms · 90% ≤ ${_gon(d.mang.dienThoai.p90)}ms`,
+    `Tải ảnh: OK ${d.taiAnh.ok} · lỗi ${d.taiAnh.loi} · chậm ${d.taiAnh.cham}`,
+    `QC: ${d.qc.tong} lượt · FAIL ${d.qc.fail} · cần check ${d.qc.canCheck}`,
+    `Cảnh báo đơn: Đỏ ${d.canhBaoDon.DO} · Cam ${d.canhBaoDon.CAM} · Vàng ${d.canhBaoDon.VANG}`,
+    `Sao lưu gần nhất: ${d.backup.lanCuoi || '(không rõ)'}`,
+  ];
+  if (d.thayDoi.length) {
+    dong.push('Thay đổi:');
+    for (const t of d.thayDoi) dong.push(t.dangTheoDoi
+      ? `• ${t.luc} ${t.moTa} (đang theo dõi)`
+      : `• ${t.luc} ${t.moTa}: P90 ${_gon(t.truoc.p90ms)}→${_gon(t.sau.p90ms)}ms · lỗi/ngày ${t.truoc.loiMoiNgay}→${t.sau.loiMoiNgay}${t.sau.docSheetTyLe != null ? ` · Sheets ${_gon(t.truoc.docSheetTyLe)}→${t.sau.docSheetTyLe}%` : ''}`);
+  }
+  return dong.join('\n');
+}
+
+// Lọc BÍ MẬT khỏi text trước khi gửi Anthropic. Chính sách của chủ (19/12/2026): gửi được MỌI thông tin khách; CHỈ giấu tài khoản/mật khẩu
+// của chủ. scrubText thuần (test được): che đúng các giá trị bí mật đã biết + các dạng khoá/token hay gặp + chuỗi opaque dài.
+function scrubText(t, biMat = []) {
+  let s = String(t);
+  for (const v of biMat) if (v && String(v).length >= 8) s = s.split(String(v)).join('#'); // giá trị thật của khoá/token/mật khẩu
+  return s
+    .replace(/(sk-ant-|ya29\.|AIza|ghp_|xox[baprs]-|eyJ)[\w.\-]{6,}/gi, '#') // tiền tố khoá/token/JWT hay gặp
+    .replace(/\bBearer\s+[\w.\-]{6,}/gi, 'Bearer #')
+    .replace(/[A-Za-z0-9+_-]{32,}/g, '#'); // chuỗi opaque dài (loại '/' để không nuốt đường dẫn)
+}
+function cheBiMat(s) {
+  const nhay = /key|token|secret|pass|mat_?khau|cred|private/i; // tên khoá nhạy cảm = tài khoản/mật khẩu của chủ
+  const biMat = [...Object.entries(process.env), ...Object.entries(caiDat.layCaiDatVanHanh())]
+    .filter(([k, v]) => v && nhay.test(k)).map(([, v]) => String(v)); // gồm cả secret ở .env (MinIO, SESSION_SECRET, GKE, refresh token Google)
+  return scrubText(s, biMat);
+}
+
+async function deXuatCaiThienTuan(user, ms = Date.now()) {
+  const duLieu = await duLieuChanDoanTuan(user, ms);
+  const { apiKey, model, modelDeXuat } = layCauHinh();
+  const modelDung = modelDeXuat || model;
+  if (!apiKey) return { chu: banDeXuatTho(duLieu) + '\n\n(Chưa có API key Anthropic — đây là bản số liệu, chưa qua AI.)', loi: 'Chưa có API key' };
+  try {
+    const res = await client(apiKey).beta.messages.create({
+      model: modelDung, max_tokens: 8000, system: SYSTEM, output_config: { effort: 'medium' },
+      messages: [{ role: 'user', content: `${HUONG_DAN_DE_XUAT}\n\nSố liệu tuần (JSON):\n${cheBiMat(JSON.stringify(duLieu))}` }],
+      ...(CO_FALLBACK.has(modelDung) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
+    });
+    const chu = res.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+    if (res.stop_reason === 'refusal' || !chu) throw new Error('AI không trả lời');
+    await ghiLog({ nguoiDung: user.ten, vaiTro: user.vaiTro, hanhDong: 'CHATBOT_HOI',
+      chiTiet: { nguon: 'de-xuat-tuan', model: modelDung, cauHoi: '(đề xuất cải thiện tuần tự động)', traLoi: chu.slice(0, 300),
+        tokenVao: (res.usage.input_tokens || 0) + (res.usage.cache_read_input_tokens || 0) + (res.usage.cache_creation_input_tokens || 0), tokenRa: res.usage.output_tokens || 0 } });
+    return { chu };
+  } catch (err) {
+    console.error('[TroLyAi] Đề xuất tuần lỗi:', err.message);
+    return { chu: banDeXuatTho(duLieu) + `\n\n(AI chưa viết được đề xuất: ${loiHienThi(err)})`, loi: err.message };
+  }
+}
+
+module.exports = { hoi, batDauLai, thongTinCauHinh, luuCauHinh, CONG_CU, thucThi, MODEL, tomTatBuoiSang, deXuatCaiThienTuan, duLieuChanDoanTuan, scrubText, cheBiMat, soLieuGon };

@@ -14,10 +14,13 @@ const phienBan = require('./phienBanService');
 const baoCaoVanHanh = require('./baoCaoVanHanhService');
 
 const KHOA = { GIO: 'BAO_CAO_LOG_GIO', CHAT: 'BAO_CAO_LOG_CHAT', TOKEN: 'BAO_CAO_LOG_TOKEN', NGAY_CUOI: 'BAO_CAO_LOG_NGAY_CUOI', TUAN_NGAY_CUOI: 'BAO_CAO_TUAN_NGAY_CUOI',
-  THEO_NGUOI_NGAY_CUOI: 'BAO_CAO_THEO_NGUOI_NGAY_CUOI', SANG_BAT: 'AI_SANG_BAT', SANG_GIO: 'AI_SANG_GIO', SANG_NGAY_CUOI: 'AI_SANG_NGAY_CUOI' };
+  THEO_NGUOI_NGAY_CUOI: 'BAO_CAO_THEO_NGUOI_NGAY_CUOI', SANG_BAT: 'AI_SANG_BAT', SANG_GIO: 'AI_SANG_GIO', SANG_NGAY_CUOI: 'AI_SANG_NGAY_CUOI',
+  DE_XUAT_BAT: 'AI_DE_XUAT_BAT', DE_XUAT_THU: 'AI_DE_XUAT_THU', DE_XUAT_GIO: 'AI_DE_XUAT_GIO', DE_XUAT_NGAY_CUOI: 'AI_DE_XUAT_NGAY_CUOI' };
 const GIO_SANG_MAC_DINH = '07:30';
 const GIO_BAO_CAO_TUAN = '07:00'; // thứ 7 (người dùng chốt 16/10/2026)
 const THU_BAO_CAO_TUAN = 6; // getUTCDay của giờ VN: 0 = Chủ nhật ... 6 = thứ 7
+const GIO_DE_XUAT_MAC_DINH = '20:30'; // đề xuất cải thiện tuần (người dùng chốt 19/12/2026)
+const THU_DE_XUAT_MAC_DINH = 5; // thứ 6
 const MOT_NGAY_MS = 24 * 3600 * 1000;
 
 function layCauHinh() {
@@ -81,6 +84,42 @@ function docLogServer(bayGio) {
     thieuTuLuc: tuLucFile !== null && tuLucFile > moc ? tuLucFile : null,
     cacLanKhoiDong,
   };
+}
+
+// Đọc lỗi / cảnh báo trong cửa sổ [tuMs, denMs) (mili-giây) — bản mở cửa sổ của docLogServer cho báo cáo tuần (so tuần này / tuần trước).
+// Gom lỗi cùng loại giống docLogServer (bỏ giờ + mức, thay "từ" có chữ số bằng #). -> { dong, soLoi, soCanhBao, nhomLoi, cacLanKhoiDong }.
+function docLoiTrongKhoang(tuMs, denMs) {
+  const tatCa = docDongTu(tuMs);
+  const dong = [], nhom = new Map(), cacLanKhoiDong = [];
+  let soLoi = 0, soCanhBao = 0;
+  for (const d of tatCa) {
+    const m = d.match(MAU_DAU_DONG);
+    const t = m ? Date.parse(m[1]) : null;
+    if (t !== null) { if (t >= denMs) break; if (t < tuMs) continue; }
+    dong.push(gioVietNam(d));
+    if (/^\[[^\]]+\] \[WARN\]/.test(d)) soCanhBao++;
+    const mk = d.match(/^\[([^\]]+)\] \[LOG\] \[PhienBan\] Khởi động: (.+)$/);
+    if (mk) cacLanKhoiDong.push({ luc: Date.parse(mk[1]), moTa: mk[2] });
+    if (!/^\[[^\]]+\] \[ERROR\]/.test(d)) continue;
+    soLoi++;
+    const mau = d.replace(/^\[[^\]]+\] \[ERROR\] /, '').replace(/\S*\d\S*/g, '#').slice(0, 120);
+    nhom.set(mau, (nhom.get(mau) || 0) + 1);
+  }
+  return { dong, soLoi, soCanhBao, nhomLoi: [...nhom].sort((a, b) => b[1] - a[1]).slice(0, 8), cacLanKhoiDong };
+}
+
+// Mốc giờ (ms) của mỗi dòng [ERROR] trong [tuMs, denMs) — ĐỌC LOG 1 LẦN để báo cáo tuần đếm lỗi cho nhiều cửa sổ (so trước/sau mỗi thay
+// đổi) mà không phải đọc lại toàn bộ file log cho từng cửa sổ (tránh chặn event-loop máy chủ đơn luồng).
+function docLoiMoc(tuMs, denMs) {
+  const moc = [];
+  for (const d of docDongTu(tuMs)) {
+    const m = d.match(MAU_DAU_DONG);
+    const t = m ? Date.parse(m[1]) : null;
+    if (t === null) continue;
+    if (t >= denMs) break;
+    if (t >= tuMs && /^\[[^\]]+\] \[ERROR\]/.test(d)) moc.push(t);
+  }
+  return moc;
 }
 
 // CSV GIỐNG HỆT nút "Xuất CSV" ở trang Logs (public/logs.html#xuatCsvUploadAnh): có BOM, ô bắt đầu bằng = + - @ thêm ' (chống công thức Excel).
@@ -185,6 +224,14 @@ async function guiTomTatSang(bayGio = new Date()) {
   const vn = thoiGianVNISOString(bayGio);
   return telegramAi().guiRieng(`☀️ Tóm tắt sáng ${vn.slice(8, 10)}/${vn.slice(5, 7)}\n\n${chu}`);
 }
+// Đề xuất cải thiện tuần (19/12/2026) — gửi riêng superadmin qua bot Trợ lý. Dùng cho lịch lẫn nút "Gửi ngay". AI lỗi vẫn gửi bản số liệu thô.
+async function guiDeXuatTuan(bayGio = new Date()) {
+  const user = telegramAi().nguoiLienKet();
+  if (!user) return { ok: false, loi: 'Chưa liên kết Telegram với tài khoản superadmin (Settings > Trợ lý AI).' };
+  const { chu } = await require('./troLyAiService').deXuatCaiThienTuan(user, +bayGio);
+  const vn = thoiGianVNISOString(bayGio);
+  return telegramAi().guiRieng(`🛠️ Đề xuất cải thiện tuần (${vn.slice(8, 10)}/${vn.slice(5, 7)})\n\n${chu}`);
+}
 function cauHinhSang() {
   const l = caiDat.layCaiDatVanHanh();
   return { bat: l[KHOA.SANG_BAT] === '1', gio: l[KHOA.SANG_GIO] || GIO_SANG_MAC_DINH };
@@ -197,6 +244,29 @@ function luuCauHinhSang({ bat, gio }, bayGio = new Date()) {
   const sau = { bat: bat !== undefined ? !!bat : cu.bat, gio: gio !== undefined ? gio : cu.gio };
   const vn = thoiGianVNISOString(bayGio);
   if (sau.bat && (!cu.bat || sau.gio !== cu.gio) && vn.slice(11, 16) >= sau.gio) moi[KHOA.SANG_NGAY_CUOI] = vn.slice(0, 10);
+  caiDat.datCaiDatVanHanh(moi);
+}
+// Đề xuất cải thiện tuần: thứ (0 = CN ... 6 = T7) + giờ + bật/tắt (Settings). thuVN định nghĩa bên dưới, chỉ gọi lúc chạy nên không sao.
+function cauHinhDeXuat() {
+  const l = caiDat.layCaiDatVanHanh();
+  return { bat: l[KHOA.DE_XUAT_BAT] === '1',
+    thu: l[KHOA.DE_XUAT_THU] != null && l[KHOA.DE_XUAT_THU] !== '' ? Number(l[KHOA.DE_XUAT_THU]) : THU_DE_XUAT_MAC_DINH,
+    gio: l[KHOA.DE_XUAT_GIO] || GIO_DE_XUAT_MAC_DINH };
+}
+// Bật / đổi thứ hoặc giờ sang mốc ĐÃ QUA trong tuần này -> coi như tuần này đã gửi (lần đầu là tuần sau), như luuCauHinhSang.
+function luuCauHinhDeXuat({ bat, thu, gio }, bayGio = new Date()) {
+  if (gio !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(gio)) throw new Error('Giờ gửi đề xuất tuần phải dạng HH:MM');
+  if (thu !== undefined && !(Number.isInteger(+thu) && +thu >= 0 && +thu <= 6)) throw new Error('Thứ phải từ 0 (Chủ nhật) đến 6 (thứ 7)');
+  const cu = cauHinhDeXuat();
+  const moi = {
+    ...(bat !== undefined ? { [KHOA.DE_XUAT_BAT]: bat ? '1' : '' } : {}),
+    ...(thu !== undefined ? { [KHOA.DE_XUAT_THU]: String(+thu) } : {}),
+    ...(gio !== undefined ? { [KHOA.DE_XUAT_GIO]: gio } : {}),
+  };
+  const sau = { bat: bat !== undefined ? !!bat : cu.bat, thu: thu !== undefined ? +thu : cu.thu, gio: gio !== undefined ? gio : cu.gio };
+  const vn = thoiGianVNISOString(bayGio);
+  // Chỉ coi "tuần này đã gửi" khi MỚI BẬT hoặc ĐỔI thứ/giờ (như luuCauHinhSang) — không thì mỗi lần Lưu Settings trong khung giờ sẽ nuốt lượt chưa gửi.
+  if (sau.bat && (!cu.bat || sau.thu !== cu.thu || sau.gio !== cu.gio) && thuVN(bayGio) === sau.thu && vn.slice(11, 16) >= sau.gio) moi[KHOA.DE_XUAT_NGAY_CUOI] = vn.slice(0, 10);
   caiDat.datCaiDatVanHanh(moi);
 }
 
@@ -241,9 +311,13 @@ const chayLuotSang = taoLich('tóm tắt buổi sáng', KHOA.SANG_NGAY_CUOI, vn 
   const ch = cauHinhSang();
   return ch.bat && vn.slice(11, 16) >= ch.gio && !!telegramAi().nguoiLienKet();
 }, guiTomTatSang);
+const chayLuotDeXuat = taoLich('đề xuất cải thiện tuần', KHOA.DE_XUAT_NGAY_CUOI, (vn, bayGio) => {
+  const c = cauHinhDeXuat();
+  return c.bat && !!telegramAi().nguoiLienKet() && thuVN(bayGio) === c.thu && vn.slice(11, 16) >= c.gio;
+}, guiDeXuatTuan);
 
 function batDauLichBaoCaoLog() {
-  cron.schedule('* * * * *', () => { chayLuot(); chayLuotTuan(); chayLuotTheoNguoi(); chayLuotSang(); }, { recoverMissedExecutions: true });
+  cron.schedule('* * * * *', () => { chayLuot(); chayLuotTuan(); chayLuotTheoNguoi(); chayLuotSang(); chayLuotDeXuat(); }, { recoverMissedExecutions: true });
   // Dọn số đo tốc độ / đo mạng quá 35 ngày — 3 giờ sáng mỗi ngày, KHÔNG phụ thuộc báo cáo có bật/gửi được hay không (bảng do_mang
   // nhận số đo mỗi 30 giây của mọi tab đang mở; chưa cấu hình Telegram mà không dọn thì phình mãi).
   // Dọn thêm 1 lần sau khi khởi động 1 phút — máy chủ tắt / đang deploy đúng lúc 3 giờ thì lượt đó bị bỏ qua.
@@ -255,5 +329,6 @@ function batDauLichBaoCaoLog() {
   console.log('[BaoCaoLog] Đã bật lịch gửi báo cáo logs hằng ngày (giờ gửi ở Settings) + báo cáo vận hành tuần (7 giờ sáng thứ 7) qua Telegram.');
 }
 
-module.exports = { layCauHinh, luuCauHinh, tokenDung, guiBaoCao, guiBaoCaoTuan, guiLoiDuLieuNgay, chayLuot, chayLuotTuan, docLogServer, batDauLichBaoCaoLog,
-  guiBaoCaoTheoNguoi, guiTomTatSang, cauHinhSang, luuCauHinhSang, chayLuotTheoNguoi, chayLuotSang };
+module.exports = { layCauHinh, luuCauHinh, tokenDung, guiBaoCao, guiBaoCaoTuan, guiLoiDuLieuNgay, chayLuot, chayLuotTuan, docLogServer, docLoiTrongKhoang, docLoiMoc, batDauLichBaoCaoLog,
+  guiBaoCaoTheoNguoi, guiTomTatSang, cauHinhSang, luuCauHinhSang, chayLuotTheoNguoi, chayLuotSang,
+  cauHinhDeXuat, luuCauHinhDeXuat, guiDeXuatTuan, chayLuotDeXuat };
