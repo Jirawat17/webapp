@@ -5,6 +5,8 @@ const { requireLogin, requireExactRole } = require('../middleware/auth');
 const vanHanh = require('../services/vanHanhService');
 const caiDat = require('../services/caiDatDbService');
 const orderService = require('../services/orderService');
+const { MAC_DINH_THU_MUC_DRIVE } = require('../services/thueTeamKhacService');
+const { layFolderIdTuLinkDrive } = require('../services/driveService');
 
 router.use(requireLogin, requireExactRole('superadmin'));
 
@@ -16,7 +18,11 @@ router.get('/cau-hinh', async (req, res) => {
     const tt = String(r.TRANG_THAI_TRACKING || '').trim();
     if (r.TRACKING_ID && tt) dem.set(tt, (dem.get(tt) || 0) + 1);
   }
-  res.json({ cauHinh: vanHanh.layCauHinh(), trangThaiTracking: [...dem].map(([giaTri, soDon]) => ({ giaTri, soDon })).sort((a, b) => b.soDon - a.soDon) });
+  res.json({
+    cauHinh: vanHanh.layCauHinh(),
+    thueTeamDriveFolder: caiDat.layCaiDatVanHanh().THUE_TEAM_DRIVE_FOLDER || MAC_DINH_THU_MUC_DRIVE,
+    trangThaiTracking: [...dem].map(([giaTri, soDon]) => ({ giaTri, soDon })).sort((a, b) => b.soDon - a.soDon),
+  });
 });
 
 const soDuong = (v, toiDa) => { const n = Number(v); return Number.isInteger(n) && n > 0 && n <= toiDa ? n : null; };
@@ -29,6 +35,10 @@ router.post('/cau-hinh', (req, res) => {
   const chat = String(b.telegramChat || '').trim();
   if (chat && !/^-?\d+$|^@\w+$/.test(chat)) return res.status(400).json({ error: 'Chat ID Telegram không hợp lệ (dạng số, vd -1001234567890, hoặc @tenkenh).' });
   const r3 = Array.isArray(b.l2?.trangThaiR3) ? [...new Set(b.l2.trangThaiR3.map(s => String(s).trim()).filter(Boolean))] : [];
+  // Thư mục Drive upload PDF "Mã đơn hàng" (THUÊ TEAM KHÁC XLSX) — nhận ID hoặc link, lưu về ID; trống = dùng mặc định.
+  const folderRaw = String(b.thueTeamDriveFolder || '').trim();
+  const folderId = folderRaw ? (layFolderIdTuLinkDrive(folderRaw) || folderRaw) : '';
+  if (folderId && !/^[A-Za-z0-9_-]{10,}$/.test(folderId)) return res.status(400).json({ error: 'ID / link thư mục Google Drive không hợp lệ.' });
   let doNguong = [];
   if (Array.isArray(b.doNguong)) {
     doNguong = b.doNguong.filter(x => x && typeof x.xuong === 'string' && x.xuong.trim())
@@ -41,6 +51,7 @@ router.post('/cau-hinh', (req, res) => {
     L2_BAT_R3: b.l2?.batR3 ? '1' : '0', L2_TRANG_THAI_R3: JSON.stringify(r3),
     DO_NGUONG_XUONG: JSON.stringify(doNguong),
     CHUA_IN_MA_NGUONG: String(Math.max(0, parseInt(b.chuaInMaNguong) || 0)),
+    THUE_TEAM_DRIVE_FOLDER: folderId,
   });
   res.json({ ok: true });
 });

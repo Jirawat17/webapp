@@ -149,6 +149,7 @@
   <div id="vh-do-nguong-ds" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px"></div>
   <button type="button" class="btn-hanh-dong phu" id="btn-them-do-nguong" style="margin-bottom:8px">+ Thêm xưởng</button>
   <div class="truong" style="margin-top:var(--space-2)"><label for="vh-chua-in-ma-nguong">Cảnh báo khi số đơn "Chờ in mã" ≥ (0 = tắt)</label><input type="number" id="vh-chua-in-ma-nguong" min="0" step="1" style="width:9em"></div>
+  <div class="truong" style="margin-top:var(--space-2)"><label for="vh-thue-team-folder">Thư mục Drive upload PDF mã đơn (THUÊ TEAM KHÁC, xuất .XLSX) — dán ID hoặc link thư mục</label><input id="vh-thue-team-folder" placeholder="vd 1a1kvvmrXmyPeopTBxSI0RPosmnjhNdnA" style="min-width:320px"></div>
 
   <button type="button" class="btn-hanh-dong" id="btn-luu-van-hanh" style="margin-top:var(--space-3)">Lưu</button>
   <p id="thong-bao-van-hanh" style="display:none"></p>
@@ -1497,8 +1498,9 @@ function renderDoNguong(doNguong) {
   }
 }
 async function taiCauHinhVanHanh() {
-  const { cauHinh: c, trangThaiTracking } = await apiFetch('/van-hanh/cau-hinh');
+  const { cauHinh: c, trangThaiTracking, thueTeamDriveFolder } = await apiFetch('/van-hanh/cau-hinh');
   document.getElementById('vh-telegram').value = c.telegramChat;
+  document.getElementById('vh-thue-team-folder').value = thueTeamDriveFolder || '';
   document.getElementById('vh-bat-ve').checked = c.y6.batVe; document.getElementById('vh-gio-ve').value = c.y6.gioVe;
   document.getElementById('vh-bat-chay').checked = c.y6.batChay; document.getElementById('vh-gio-chay').value = c.y6.gioChay;
   document.getElementById('vh-bat-r1').checked = c.l2.batR1; document.getElementById('vh-ngay-r1').value = c.l2.ngayR1;
@@ -1533,6 +1535,7 @@ async function luuCauHinhVanHanh() {
         trangThaiR3: [...document.querySelectorAll('.vh-r3:checked')].map(x => x.value) },
       doNguong,
       chuaInMaNguong: parseInt(document.getElementById('vh-chua-in-ma-nguong').value) || 0,
+      thueTeamDriveFolder: document.getElementById('vh-thue-team-folder').value.trim(),
     }) });
     thongBaoVanHanh('Đã lưu.');
   } catch (e) { thongBaoVanHanh('Lỗi: ' + e.message, true); }

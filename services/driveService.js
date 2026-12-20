@@ -1,6 +1,7 @@
 const { google } = require('googleapis');
+const { Readable } = require('stream');
 const { AsyncLocalStorage } = require('async_hooks');
-const { getAuthClient } = require('../config/googleClients');
+const { getAuthClient, getDriveAuthClient } = require('../config/googleClients');
 
 // Link THƯ MỤC dán dạng link file (12/11/2026 — vd "drive.google.com/open?id=<mã thư mục>"; log 10–12/11: 6 thư mục "Sweatshirt S/M/L…" bị tải
 // như file, Google báo "Only files with binary content can be downloaded", thử lại tới 42 lần). Mọi nơi hỏi "link này là thư mục?"
@@ -192,6 +193,33 @@ async function layThongTinFileDrive(fileId) {
   return { ten: res.data.name || '', mimeType: res.data.mimeType || '', kichThuoc: res.data.size ? Number(res.data.size) : null };
 }
 
+// Upload 1 file PDF lên thư mục Drive rồi CHIA SẺ "anyone with link = viewer", trả webViewLink (20/12/2026 — THUÊ TEAM KHÁC XLSX).
+// GHI ĐÈ theo tên: nếu thư mục đã có file cùng tên thì cập nhật NỘI DUNG (giữ nguyên id/link), không chất đống bản trùng.
+// Dùng getDriveAuthClient (OAuth cá nhân — quyền GHI; service account chỉ có quyền đọc). Thư mục phải thuộc/cho quyền ghi tài khoản này.
+async function uploadPdfChiaSe(folderId, tenFile, buffer) {
+  const drive = google.drive({ version: 'v3', auth: getDriveAuthClient() });
+  const tenEsc = String(tenFile).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const cu = await drive.files.list({
+    q: `name='${tenEsc}' and '${folderId}' in parents and trashed=false`,
+    fields: 'files(id)', spaces: 'drive', pageSize: 1,
+    supportsAllDrives: true, includeItemsFromAllDrives: true, // chạy được cả khi thư mục nằm trong Shared Drive
+  });
+  const media = { mimeType: 'application/pdf', body: Readable.from(buffer) };
+  const fileId = cu.data.files && cu.data.files[0] && cu.data.files[0].id;
+  const res = fileId
+    ? await drive.files.update({ fileId, media, fields: 'id, webViewLink', supportsAllDrives: true })
+    : await drive.files.create({ requestBody: { name: tenFile, parents: [folderId] }, media, fields: 'id, webViewLink', supportsAllDrives: true });
+  try {
+    await drive.permissions.create({ fileId: res.data.id, requestBody: { type: 'anyone', role: 'reader' }, supportsAllDrives: true });
+  } catch (e) {
+    // Lỗi "quyền đã tồn tại" khi upload lại cùng file / kế thừa quyền thư mục -> bỏ qua. Lỗi THẬT (chính sách chặn chia sẻ
+    // công khai, thiếu scope, mạng) -> ném ra để nơi gọi báo ô đỏ, không để link không mở được lọt vào file âm thầm.
+    const msg = String((e && e.message) || e);
+    if (!/already exists|duplicate|cannotModifyInheritedPermission/i.test(msg)) throw e;
+  }
+  return res.data.webViewLink || `https://drive.google.com/file/d/${res.data.id}/view`;
+}
+
 module.exports = {
   layChiTietAnhThuMucDrive,
   layThongTinFileDrive,
@@ -201,5 +229,6 @@ module.exports = {
   taiAnhTuLinkDrive,
   layDsAnhTrongThuMucDrive,
   chayVoiMaDon,
+  uploadPdfChiaSe,
   taiFileDriveTheoId, // export thêm để test được trực tiếp phần xử lý timeout/lỗi — xem test-timeout-treo-tai-anh.js
 };

@@ -435,52 +435,75 @@ function taoCsvThueTeamKhac(dsDonGoc, { onTienDo } = {}) {
   return { buffer: Buffer.from(taoCsv(COT, ds), 'utf8'), dsLoi: [], tongAnh: 0 };
 }
 
-// XLSX: mỗi ẢNH 1 dòng (trường đơn lặp lại) + Loại ảnh / Tên file / Link + THUMBNAIL nhúng. Ảnh thiếu/hỏng -> ô đỏ
-// "KHÔNG CÓ ẢNH" (như PDF) và vào dsLoi để giao diện cảnh báo. Tải ảnh qua taiAnhCuaDon (dùng lại pipeline của PDF),
-// thumbnail nhỏ (MAX_THUMB px) cho file nhẹ. onTienDo/kiemTraHuy: tiến độ + nút Dừng chung với PDF.
+// XLSX: mỗi ĐƠN 1 dòng — 10 trường + Link PNG / Link Mockup (gộp link trong ô) + "Thiếu ảnh" (lỗi tải/ô trống) + các cột
+// Ảnh 1, Ảnh 2… xếp NGANG thumbnail nhúng (số cột = đơn nhiều ảnh nhất). Ảnh lỗi/thiếu vào cột "Thiếu ảnh" + dsLoi (popup
+// cảnh báo như PDF), KHÔNG chiếm cột ảnh. Tải ảnh qua taiAnhCuaDon (pipeline của PDF), thumbnail nhỏ (MAX_THUMB) cho nhẹ.
+// ponytail: đơn có thư mục Drive nhiều ảnh -> bảng RẤT rộng (nhiều cột Ảnh); giữ đủ ảnh (không cắt) theo yêu cầu "1 dòng/đơn".
 const MAX_THUMB = 240; // px cạnh dài thumbnail trong XLSX (PDF dùng 1400 để in; XLSX chỉ xem nên nhỏ cho nhẹ file)
-const RONG_COT = [...NHAN_TRUONG.map((k) => (k === 'Tên khách hàng' ? 22 : /Ghi chú/.test(k) ? 30 : 14)), 10, 22, 42, Math.round(MAX_THUMB / 7) + 2];
-async function taoXlsxThueTeamKhac(dsDonGoc, { onTienDo, kiemTraHuy } = {}) {
+const MAC_DINH_THU_MUC_DRIVE = '1a1kvvmrXmyPeopTBxSI0RPosmnjhNdnA'; // thư mục Drive upload PDF mã đơn (mặc định; Settings đổi được)
+const COT_MA_DON = NHAN_TRUONG.length + 1;   // 1-based cột "MÃ ĐƠN HÀNG" (link PDF nhãn đơn trên Drive)
+const COT_CO_DINH = [...NHAN_TRUONG, 'MÃ ĐƠN HÀNG', 'Link PNG', 'Link Mockup', 'Thiếu ảnh'];
+const COT_ANH_DAU = COT_CO_DINH.length + 1; // 1-based cột ảnh đầu tiên
+const RONG_ANH = Math.round(MAX_THUMB / 7) + 2;
+const RONG_CO_DINH = [...NHAN_TRUONG.map((k) => (k === 'Tên khách hàng' ? 22 : /Ghi chú/.test(k) ? 30 : 14)), 26, 42, 42, 28];
+// layLinkMaDon(don) (tuỳ chọn, route tiêm vào): dựng PDF nhãn đơn + upload Drive + trả link; đặt vào cột "MÃ ĐƠN HÀNG".
+async function taoXlsxThueTeamKhac(dsDonGoc, { onTienDo, kiemTraHuy, layLinkMaDon } = {}) {
   const ExcelJS = require('exceljs');
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Bàn giao');
-  const COT = [...NHAN_TRUONG, 'Loại ảnh', 'Tên file', 'Link', 'Ảnh'];
-  const COT_ANH = COT.length; // 1-based cột "Ảnh"
-  ws.columns = COT.map((h, i) => ({ header: h, width: RONG_COT[i] }));
+  ws.columns = COT_CO_DINH.map((h, i) => ({ header: h, width: RONG_CO_DINH[i] }));
   ws.getRow(1).font = { bold: true };
   ws.getRow(1).alignment = { vertical: 'middle', wrapText: true };
-  ws.views = [{ state: 'frozen', ySplit: 1 }];
+  ws.views = [{ state: 'frozen', xSplit: 1, ySplit: 1 }]; // ghim hàng tiêu đề + cột Mã đơn khi cuộn ngang nhiều cột ảnh
 
+  const linkCot = (don, cot) => { const ls = tachLink(don[cot]); return ls.length ? ls.join('\n') : String(don[cot] || '').trim(); };
   const dsLoi = [];
-  let tongAnh = 0;
+  let tongAnh = 0, maxAnh = 0;
   for (const don of dsDonGoc) {
     if (kiemTraHuy && kiemTraHuy()) return null;
     const nhom = await taiAnhCuaDon(don, MAX_THUMB);
     const truong = truongBanGiao(don, ghiChuXuongHienThi(don)).map(([, v]) => (v == null ? '' : String(v).trim()));
-    for (const g of nhom) {
-      for (const a of g.anh) {
-        const chuLoi = a.loi ? `KHÔNG CÓ ẢNH — ${a.loi}` : '';
-        const row = ws.addRow([...truong, g.nhan, a.ten || '', a.link || '', chuLoi]);
-        row.alignment = { vertical: 'top', wrapText: true };
-        if (a.link && laLinkHttp(a.link)) row.getCell(COT_ANH - 1).value = { text: a.link, hyperlink: a.link };
-        const oAnh = row.getCell(COT_ANH);
-        if (a.loi) {
-          dsLoi.push({ sttKey: don.STT_Key, nhan: g.nhan, link: a.link, loi: a.loi });
-          oAnh.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
-          oAnh.font = { color: { argb: 'FFB91C1C' }, bold: true };
-          row.height = Math.min(4, Math.ceil(chuLoi.length / RONG_COT[COT_ANH - 1])) * 14 + 4; // cao đủ ~số dòng chữ lỗi, tối đa 4 dòng
-          continue;
-        }
-        const imgId = wb.addImage({ buffer: a.anh, extension: 'jpeg' });
-        ws.addImage(imgId, { tl: { col: COT_ANH - 1 + 0.08, row: row.number - 1 + 0.08 }, ext: { width: a.rong, height: a.cao } });
-        row.height = a.cao * 0.75 + 6; // px -> pt, chừa lề
-        a.anh = null; // đã nhúng — nhả bộ nhớ
-        tongAnh++;
-      }
+    const thieu = [], anhOk = [];
+    for (const g of nhom) g.anh.forEach((a, i) => {
+      if (a.loi) { dsLoi.push({ sttKey: don.STT_Key, nhan: g.nhan, link: a.link, loi: a.loi }); thieu.push(`${g.nhan} ${i + 1}: ${a.loi}`); }
+      else anhOk.push(a);
+    });
+    // Cột "MÃ ĐƠN HÀNG": dựng PDF nhãn đơn + upload Drive -> link (route tiêm layLinkMaDon). Lỗi 1 đơn -> ô đỏ, KHÔNG dừng cả file.
+    let linkMaDon = null, loiMaDon = null;
+    if (layLinkMaDon) {
+      try { linkMaDon = await layLinkMaDon(don); } catch (e) { loiMaDon = (e && e.message) || String(e); }
     }
+    const row = ws.addRow([...truong, linkMaDon ? don.STT_Key : (loiMaDon ? `Lỗi tạo link: ${loiMaDon}` : ''),
+      linkCot(don, 'DUONG_DAN_URL'), linkCot(don, 'MOCKUP'), thieu.join('\n')]);
+    row.alignment = { vertical: 'top', wrapText: true };
+    const oMaDon = row.getCell(COT_MA_DON);
+    if (linkMaDon) oMaDon.value = { text: don.STT_Key, hyperlink: linkMaDon };
+    else if (loiMaDon) oMaDon.font = { color: { argb: 'FFB91C1C' }, bold: true };
+    if (thieu.length) { const o = row.getCell(COT_CO_DINH.length); o.font = { color: { argb: 'FFB91C1C' }, bold: true }; }
+    let caoMax = 0;
+    anhOk.forEach((a, i) => {
+      const imgId = wb.addImage({ buffer: a.anh, extension: 'jpeg' });
+      ws.addImage(imgId, { tl: { col: COT_ANH_DAU - 1 + i + 0.08, row: row.number - 1 + 0.08 }, ext: { width: a.rong, height: a.cao } });
+      caoMax = Math.max(caoMax, a.cao);
+      a.anh = null; // đã nhúng — nhả bộ nhớ
+      tongAnh++;
+    });
+    if (caoMax) row.height = caoMax * 0.75 + 6; // px -> pt, chừa lề
+    else { // không ảnh -> đặt chiều cao theo số dòng chữ lỗi (exceljs KHÔNG tự auto-height nên chữ wrap dài sẽ bị cắt nếu để mặc định)
+      const demDong = (chu, rong) => String(chu).split('\n').reduce((s, d) => s + Math.max(1, Math.ceil(d.length / rong)), 0);
+      const soDong = Math.max(demDong(thieu.join('\n'), RONG_CO_DINH[COT_CO_DINH.length - 1]), loiMaDon ? demDong(`Lỗi tạo link: ${loiMaDon}`, RONG_CO_DINH[COT_MA_DON - 1]) : 1);
+      row.height = Math.min(soDong, 10) * 14 + 4; // tối đa ~10 dòng, tránh dòng quá cao
+    }
+    maxAnh = Math.max(maxAnh, anhOk.length);
     if (onTienDo) onTienDo();
+  }
+  // Tiêu đề + bề rộng các cột ảnh (biết maxAnh sau khi đã duyệt hết đơn).
+  for (let i = 0; i < maxAnh; i++) {
+    ws.getColumn(COT_ANH_DAU + i).width = RONG_ANH;
+    const o = ws.getRow(1).getCell(COT_ANH_DAU + i);
+    o.value = `Ảnh ${i + 1}`; o.font = { bold: true }; o.alignment = { vertical: 'middle', wrapText: true };
   }
   return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), dsLoi, tongAnh };
 }
 
-module.exports = { taoPdfThueTeamKhac, taoCsvThueTeamKhac, taoXlsxThueTeamKhac, tachLink, ghiChuXuongHienThi, chuanHoaAnh, GHI_CHU_THAM_KHAO }; // chuanHoaAnh: dùng lại ở services/qc/qcService.js (QC2)
+module.exports = { taoPdfThueTeamKhac, taoCsvThueTeamKhac, taoXlsxThueTeamKhac, MAC_DINH_THU_MUC_DRIVE, tachLink, ghiChuXuongHienThi, chuanHoaAnh, GHI_CHU_THAM_KHAO }; // chuanHoaAnh: dùng lại ở services/qc/qcService.js (QC2)

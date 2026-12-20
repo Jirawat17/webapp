@@ -7,7 +7,7 @@ const PDFDocument = require('pdfkit');
 const orderService = require('../services/orderService');
 const { layDanhSachKhachHang, layBanDoTenKhachHang } = require('../services/khachHangService');
 const { layLichSuChuyenSangTrangThai, tinhChiTieuCongViec, trongKhoangThoiGian, ghiLogNhieu } = require('../services/logService');
-const { taoPdfThueTeamKhac, taoCsvThueTeamKhac, taoXlsxThueTeamKhac, ghiChuXuongHienThi } = require('../services/thueTeamKhacService');
+const { taoPdfThueTeamKhac, taoCsvThueTeamKhac, taoXlsxThueTeamKhac, MAC_DINH_THU_MUC_DRIVE, ghiChuXuongHienThi } = require('../services/thueTeamKhacService');
 const { docMaDonTuPdf } = require('../services/docMaDonTuPdf');
 const multer = require('multer');
 const taiKhoanService = require('../services/taiKhoanService');
@@ -16,7 +16,8 @@ const { laAdmin, laSuperAdmin } = require('../middleware/auth');
 const { parseNgay, dinhDangNgay, dinhDangNgayGioVN, dinhDangNgayGioNgan, bienGioiNgayVN, thoiGianVNISOString } = require('../services/dateUtils');
 const { taoQRCodeBuffer, KICH_THUOC_QR_CHUAN_DPI_MM } = require('../services/qrService');
 const { taiDsAnh } = require('../services/anhNguonService');
-const { chayVoiMaDon } = require('../services/driveService');
+const { chayVoiMaDon, uploadPdfChiaSe, layFolderIdTuLinkDrive } = require('../services/driveService');
+const caiDat = require('../services/caiDatDbService');
 const { layAnhThietKeTuThuVien } = require('../services/thuVien/anhInDonService');
 const { DANH_SACH_TRANG_THAI_BAO_CAO, GIA_TRI_LOC_TRONG, khopGiaTriLoc } = require('../data/pipelineTinhTrang');
 const { requireLogin } = require('../middleware/auth');
@@ -876,6 +877,20 @@ async function veTrangDonCanInPdf(doc, list, dongNguoiXuat, onTienDo, kiemTraHuy
   }
 }
 
+// PDF nhãn 1 ĐƠN (THUÊ TEAM KHÁC XLSX, 20/12/2026) — dùng lại veTrangDonCanInPdf cho [don] -> ra đúng file "Mã đơn hàng" như nút IN ĐƠN.
+async function taoPdfMotDon(don) {
+  const doc = new PDFDocument({ size: [mmToPt(KHO_GIAY_MM.rong), mmToPt(KHO_GIAY_MM.cao)], margin: 0 });
+  doc.registerFont('NotoSans', FONT_REGULAR);
+  doc.registerFont('NotoSans-Bold', FONT_BOLD);
+  const chunks = [];
+  doc.on('data', c => chunks.push(c));
+  const xong = new Promise(r => doc.on('end', r));
+  await veTrangDonCanInPdf(doc, [don], '', null, null);
+  doc.end();
+  await xong;
+  return Buffer.concat(chunks);
+}
+
 // onTienDo/kiemTraHuy (tuỳ chọn) — xem chú thích ở veTrangDonCanInPdf(), cùng mục đích.
 async function veSheetDonCanInExcel(wb, list, dongThongTin, dongNguoiXuat, onTienDo, kiemTraHuy) {
   const sheet = wb.addWorksheet('DonCanIn');
@@ -1545,11 +1560,17 @@ router.post('/thue-team-khac/bat-dau', async (req, res) => {
 
   (async () => {
     try {
-      const ketQua = await cfg.ham(sttKeys.map(k => theoKey.get(k)), {
+      const opt = {
         thoiGianXuat, nguoiXuat: user.ten,
         onTienDo: () => { job.daXong += 1; job.capNhatLucNao = Date.now(); },
         kiemTraHuy: () => job.daHuy,
-      });
+      };
+      if (dinhDang === 'xlsx') { // cột "MÃ ĐƠN HÀNG": dựng PDF nhãn đơn + upload Drive (thư mục ở Settings) -> link anyone-view
+        const raw = caiDat.layCaiDatVanHanh().THUE_TEAM_DRIVE_FOLDER || MAC_DINH_THU_MUC_DRIVE;
+        const thuMuc = layFolderIdTuLinkDrive(raw) || raw; // chấp nhận lưu dạng ID hoặc link
+        opt.layLinkMaDon = async (don) => uploadPdfChiaSe(thuMuc, `${don.STT_Key}.pdf`, await taoPdfMotDon(don));
+      }
+      const ketQua = await cfg.ham(sttKeys.map(k => theoKey.get(k)), opt);
       if (!ketQua) {
         job.trangThai = 'huy';
       } else {
