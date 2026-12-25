@@ -243,13 +243,33 @@ const cauKeyDungChungTracking = db.prepare(`SELECT stt_key FROM trang_thai_don W
 const dsKeyDungChungTracking = keyTra => cauKeyDungChungTracking.all(chuanHoaKey(keyTra)).map(r => r.stt_key);
 
 // Toàn bộ dòng trong DB, kèm stt_key riêng để làm khoá Map — dùng cho orderService.js#getAll() gộp vào
-// TOÀN BỘ Don_Hang_ALL đọc từ Sheets. Đọc cả bảng mỗi lần gọi (không lọc theo danh sách key) — SQLite
-// đọc vài trăm nghìn dòng ngắn vẫn ở mức mili-giây, không đáng lo ở quy mô đơn hàng của 1 xưởng.
+// TOÀN BỘ Don_Hang_ALL đọc từ Sheets.
+// GIỮ TRONG RAM (25/12/2026): đọc cả bảng 86 cột mất ~1,1s với 15.000 đơn (đo máy dev, đơn giả) và là việc ĐỒNG BỘ — chặn mọi request, mà mỗi lần ghi
+// đơn lại làm getAll() dựng lại. Nay chỉ đọc cả bảng lần đầu; sau đó đọc lại ĐÚNG các đơn vừa ghi (_keyVuaGhi). MỌI lệnh ghi bảng này PHẢI
+// ở trong file này và đánh dấu _keyVuaGhi (theo đơn) hoặc đặt _banDoRam = null (hàng loạt). Kết nối KHÁC ghi vào DB (script chạy riêng)
+// -> data_version đổi -> đọc lại cả bảng. Map và các dòng trả về DÙNG CHUNG: nơi gọi chỉ đọc / trải ra bản sao, KHÔNG sửa trực tiếp.
+// Test: node scripts/kiem-tra-cache-trang-thai.js
 const cauLayTatCa = db.prepare(`SELECT stt_key, ${DS_COT_SELECT} FROM trang_thai_don`);
+const cauPhienBanDb = db.prepare('PRAGMA data_version').pluck();
+let _banDoRam = null; // Map stt_key -> dòng
+let _phienBanRam = null;
+const _keyVuaGhi = new Set();
 function layTatCa() {
-  const ketQua = new Map();
-  for (const { stt_key, ...conLai } of cauLayTatCa.iterate()) ketQua.set(stt_key, apDungMacDinhThat(conLai));
-  return ketQua;
+  const phienBan = cauPhienBanDb.get(); // lấy TRƯỚC khi đọc: ai ghi xen giữa thì lượt sau thấy số khác và đọc lại
+  if (!_banDoRam || phienBan !== _phienBanRam) {
+    const moi = new Map();
+    for (const { stt_key, ...conLai } of cauLayTatCa.iterate()) moi.set(stt_key, apDungMacDinhThat(conLai));
+    _banDoRam = moi;
+    _phienBanRam = phienBan;
+  } else {
+    for (const key of _keyVuaGhi) {
+      const row = cauLayTheoKey.get(key);
+      if (row) _banDoRam.set(key, apDungMacDinhThat(row));
+      else _banDoRam.delete(key); // lượt ghi đơn mới đã bị rollback
+    }
+  }
+  _keyVuaGhi.clear();
+  return _banDoRam;
 }
 
 // Cache prepared statement theo TỔ HỢP CỘT (bổ sung 22/09/2026, theo yêu cầu người dùng cải thiện hiệu
@@ -353,6 +373,7 @@ function ghiDe(sttKey, updates, tuyChon = {}) {
 
   const giaTri = cot.map(c => (updates[c] === undefined || updates[c] === null) ? '' : String(updates[c]));
   layPreparedGhiDe(cot).run(key, ...giaTri);
+  _keyVuaGhi.add(key); // layTatCa() đọc lại đơn này
   for (const d of lichSu) cauGhiLichSuDoi.run(...d);
   if (key.startsWith('EXT') && lichSu.some(h => h[2] === 'TRANG_THAI_XUONG')) {
     const moiTrangThai = lichSu.find(h => h[2] === 'TRANG_THAI_XUONG')[4];
@@ -400,6 +421,7 @@ function dsKeyTheoXuong(cacXuong) {
 }
 function doiTenXuongHangLoat(tenCu, tenMoi) {
   db.prepare(`UPDATE trang_thai_don SET XUONG = ? WHERE XUONG = ?`).run(tenMoi, tenCu);
+  _banDoRam = null; // đổi nhiều đơn 1 lúc -> layTatCa() đọc lại cả bảng
 }
 
 // Đơn có trạng thái đổi từ mốc `tu` (chuỗi ISO giờ VN như thoiGianVNISOString) — menu QC "Đơn hàng vừa cập nhật trạng thái".
