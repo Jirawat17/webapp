@@ -15,7 +15,7 @@ for (const [k, f] of Object.entries({ THU_VIEN_DB_PATH: 'tv', SQLITE_DB_PATH: 't
   TAI_KHOAN_DB_PATH: 'tk', DON_HANG_LOAT_DB_PATH: 'dhl', KICH_BAN_DB_PATH: 'kb' })) process.env[k] = path.join(TAM, f + '.db');
 process.env.SERVER_LOG_PATH = path.join(TAM, 'server.log');
 const W = path.join(__dirname, '..');
-require(W + '/services/logCapture'); // console.warn -> SERVER_LOG_PATH tạm (kiểm tra cảnh báo vượt giới hạn)
+const { docDongCuoi } = require(W + '/services/logCapture'); // console.warn -> thư mục log tạm (kiểm tra cảnh báo vượt giới hạn)
 const express = require('express');
 // Giả lập đơn cho route chụp ảnh / tra cứu (gắn TRƯỚC khi require route — qr.js lấy hàm logService lúc nạp).
 const orderService = require(W + '/services/orderService');
@@ -108,7 +108,7 @@ require(W + '/services/logService').layLichSuTheoDon = async () => [];
   for (let i = 0; i < 25; i++) await gui({ suKien: Array(30).fill({ suKien: 'QUET_QR', ketQua: 'OK' }) });
   u = { ten: 'SX', vaiTro: 'superadmin' };
   assert.strictEqual((await xem('?nguoi=Spam&gioiHan=20000')).ds.length, 600);
-  assert.ok(/Spam vượt 600 sự kiện\/phút/.test(fs.readFileSync(process.env.SERVER_LOG_PATH, 'utf8')), 'có cảnh báo vượt giới hạn trong log');
+  assert.ok(/Spam vượt 600 sự kiện\/phút/.test(docDongCuoi()), 'có cảnh báo vượt giới hạn trong log');
 
   // ---- chỉ superadmin xem ----
   u = { ten: 'Spam', vaiTro: 'admin' };

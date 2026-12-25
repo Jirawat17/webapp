@@ -355,6 +355,7 @@ async function _xuLyViec(viec, conHieuLuc = () => true) {
             );
             for (const { f, buf } of dsLuu) {
               if (!conHieuLuc()) return;
+              if (dangTamDung()) { dungGiuaChung = true; break; }
               try { ghiNhan(f.ten, await luuMotFile({ ...chung, buffer: buf, tenFileGoc: f.ten, driveFileId: f.id })); } catch (err) { loiTam.push(`${f.ten}: ${err.message}`); }
             }
           } else {

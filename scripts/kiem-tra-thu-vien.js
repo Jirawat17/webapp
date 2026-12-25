@@ -42,6 +42,7 @@ anhNguon.taiAnh = async url => (url in anh ? anh[url] : null);
 const drive = require(W + '/services/driveService');
 drive.layChiTietAnhThuMucDrive = async url => {
   const id = drive.layFolderIdTuLinkDrive(url);
+  if (!id) return null; // như hàm thật: không phải link thư mục
   if (!thuMuc[id]) throw new Error('Drive giả lập: không liệt kê được thư mục');
   return thuMuc[id].map(f => ({ id: f.id, ten: f.ten, link: '', mimeType: f.mimeType || '', kichThuoc: f.kichThuoc || null }));
 };
@@ -773,6 +774,13 @@ const taoPng = async (hat, w = 120) => sharp({ create: { width: w, height: w, ch
   }).listen(0);
   await new Promise(r => ngoai.once('listening', r));
   const goc = `http://localhost:${ngoai.address().port}`;
+  // App kết nối ĐÚNG IP vừa kiểm tra (chống DNS rebinding, 15/10/2026): kiểm app ghim IP giả đó, rồi mới lái kết nối về server cục bộ
+  // (không lái thì test gọi ra IP thật trên internet).
+  const getGoc = http.get;
+  http.get = (url, opts, cb) => {
+    opts.lookup('localhost', {}, (e, ip) => assert.strictEqual(ip, '93.184.216.34', 'phải kết nối đúng IP đã kiểm tra'));
+    return getGoc(url, { ...opts, lookup: (_h, o, xong) => (o && o.all ? xong(null, [{ address: '127.0.0.1', family: 4 }]) : xong(null, '127.0.0.1', 4)) }, cb);
+  };
   assert((await taiUrlThoThat(goc + '/ok')).equals(A));
   // nhỏ giọt 1 byte/100ms — timeout im lặng 15s không bao giờ kích hoạt; hạn TỔNG (60s, thu nhỏ còn 300ms trong test) phải cắt
   const stGoc = global.setTimeout;
@@ -788,6 +796,7 @@ const taoPng = async (hat, w = 120) => sharp({ create: { width: w, height: w, ch
   assert.strictEqual(await taiUrlThoThat(goc + '/lon-header'), null, 'Content-Length > 50MB -> bỏ ngay');
   assert.strictEqual(await taiUrlThoThat(goc + '/lon-stream'), null, 'không có Content-Length, vượt 50MB khi đang tải -> bỏ');
   assert.strictEqual(await taiUrlThoThat(goc + '/dut'), null, 'đứt giữa chừng -> null, không sập, không treo');
+  http.get = getGoc;
   ngoai.close();
 
   // ---- guiObjectQuaHttp với MinIO giả: ok / không có / đứt giữa chừng / treo giữa chừng / không trả header ----
